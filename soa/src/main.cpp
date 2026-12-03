@@ -1,7 +1,6 @@
 #include "particle_system.hpp" // everything in soa::
 
 #include <config_writer.hpp> // common::write_config: writes init_config.txt and final_config.txt
-#include <progargs.hpp> // professor's argument checker (common::program_arguments)
 #include <enclosure.hpp> // common::enclosure: box width and height together
 #include <input_parser.hpp> // common::parse_input_stream: reads input lines into particle records
 #include <progargs.hpp> // professor's argument checker (common::program_arguments)
