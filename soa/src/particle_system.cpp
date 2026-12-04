@@ -1,20 +1,14 @@
 #include "particle_system.hpp"
+#include "particle_record.hpp" // common::particle_record
+#include "point.hpp" // common::point: position of a record
+#include "vector.hpp" // common::vec2d: velocity of a record
 
 #include <cstddef>
+#include <ranges> // std::views::zip: walk several vectors side by side
+#include <vector> // std::vector
+
 
 namespace soa {
-
-    
-    bool is_valid_particle(particle_values const & p, double width, double height){ // all four must hold
-        bool const positive_mass = p.mass > 0.0; // positive mass
-        bool const positive_radius = p.radius > 0.0; // positive radius
-
-        // whole particle must fit insode the box - center must be at least 1 radius away from every wall 
-        bool const x_inside = p.x >= p.radius and p.x <= width - p.radius; 
-        bool const y_inside = p.y >= p.radius and p.y <= height - p.radius;
-
-        return positive_mass and positive_radius and x_inside and y_inside;
-    }
 
     void add_particle(particle_system & system, particle_values const & p){
         system.id.push_back(particle_count(system)); // id=particle amount before this one (0,1,2...)
@@ -31,4 +25,24 @@ namespace soa {
     std::size_t particle_count(particle_system const & system) {
         return system.mass.size(); // every vector has same legnth 
     }
+
+    particle_system from_records(std::vector<common::particle_record> const & records) {
+        particle_system system;  // starts empty
+        for (common::particle_record const & record : records) { // one record per valid input line, in order
+            add_particle(system, particle_values{record.mass, record.radius, record.pos.x, record.pos.y, record.vel.x, record.vel.y}); // copy its 6 values into the vectors
+            system.id.back() = record.id; // keep the parser's id (gaps where lines were thrown away)
+        }
+        return system;    
+    }
+
+    std::vector<common::particle_record> to_records(particle_system const & system) {
+        std::vector<common::particle_record> records; // starts empty
+        records.reserve(particle_count(system)); // one record per particle, so make room once
+        for (auto && [id, m, r, x, y, vx, vy] :
+             std::views::zip(system.id, system.mass, system.radius, system.x, system.y, system.vx, system.vy)) {
+            records.push_back(common::particle_record{id, m, r, common::point{x, y}, common::vec2d{vx, vy}}); // one particle
+        }
+        return records;
+    }
+
 }

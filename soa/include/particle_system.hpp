@@ -4,8 +4,7 @@
 #include <cstddef>
 #include <vector>
 #include <gsl/gsl> // gives gsl::at (safe "x[i] and gsl::index - the type for positions")
-#include <istream> // input read from files
-#include <ostream> // output is written to 
+#include "particle_record.hpp" // common::particle_record: one particle as the shared parser and writer see it
 
 
 
@@ -42,9 +41,6 @@ namespace soa {
         double height = 0.0; // box height - top
         double time_step = 0.0; // dt
     };
-
-    // function for checking: mass and radius must be positive, the whole particle must fit inside the box of given width and height
-    [[nodiscard]] bool is_valid_particle(particle_values const & p, double width, double height);
 
     // append particle to end of every vector, starts: a=0
     void add_particle(particle_system & system, particle_values const & p);
@@ -87,12 +83,11 @@ namespace soa {
     // run settings.iterations step, one after another
     void run_simulation(particle_system & system, simulation_settings const & settings);
 
-    // reads particles line by line from the input; malformed lines are ignored, invalid particles discarded
-    [[nodiscard]] particle_system read_particles(std::istream & input, double width, double height);
+    // builds the vectors from records the common parser produced, keeping each record's id
+    [[nodiscard]] particle_system from_records(std::vector<common::particle_record> const & records);
 
-    // writes the header line and one "id: m r x y vx vy" line per particle, all with 3 decimals
-    void write_particles(std::ostream & output, particle_system const & system, simulation_settings const & settings);
-    
+    // turns the vectors back into records, in order, so the common writer can print them
+    [[nodiscard]] std::vector<common::particle_record> to_records(particle_system const & system);
 }
 #endif
 
