@@ -21,6 +21,7 @@ public:
 private:
     std::vector<particle> particles_;
     [[nodiscard]] std::vector<common::vec2d> compute_accelerations() const;
+    [[nodiscard]] common::vec2d row_acceleration(std::size_t i) const; 
     void process_collisions();
 };
 }
