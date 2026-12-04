@@ -53,9 +53,9 @@ namespace aos {
     std::vector<std::size_t> later;
     for (std::size_t i = 0; i < particles_.size(); ++i) {
       grid.later_neighbours(i, later);  // ascending, so pairs stay sorted by (i, j)
-      particle const & first = particles_[i];
+      particle const & first = particles_.at(i);
       for (std::size_t const j : later) {
-        particle const & second = particles_[j];
+        particle const & second = particles_.at(j);
         if (common::checkcollision(first.pos, first.radius, second.pos, second.radius)) {
           pairs.emplace_back(i, j);
         }
@@ -65,8 +65,8 @@ namespace aos {
     // 2. Apply in (i, j) order; a particle already absorbed (mass 0) is skipped.
     bool any_merged = false;
     for (auto const & [i, j] : pairs) {
-      particle & first  = particles_[i];
-      particle & second = particles_[j];
+      particle & first  = particles_.at(i);
+      particle & second = particles_.at(j);
       if (first.mass <= 0.0 or second.mass <= 0.0) { continue; }
       merge_pair(first, second);
       any_merged = true;
