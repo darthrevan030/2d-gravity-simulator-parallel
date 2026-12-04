@@ -30,10 +30,10 @@ void particle_system::simulate(
         auto accelerations = compute_accelerations();
 
         common::enclosure const box{width, height};
-        auto move = [&](std::size_t begin, std::size_t end) {
+        auto const move = [&](std::size_t begin, std::size_t end) {
             for(std::size_t i = begin; i < end; ++i) {
-                auto &p = particles_[i];
-                common::update_kinematics(p.pos, p.vel, accelerations[i], dt);
+                auto & p = particles_.at(i);
+                common::update_kinematics(p.pos, p.vel, accelerations.at(i), dt);
                 common::apply_rebound(p.pos, p.vel, p.radius, box);
             }
         };
