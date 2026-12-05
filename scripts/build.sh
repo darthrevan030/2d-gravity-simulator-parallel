@@ -12,9 +12,9 @@ set -eu
 IMPL="${1:-all}"
 CONFIG="${2:-release}"
 case "$IMPL" in
-  aos) TARGETS="grav-aos" ;;
-  soa) TARGETS="grav-soa" ;;
-  all) TARGETS="grav-aos grav-soa" ;;
+  aos) TARGETS="pargrav-aos" ;;
+  soa) TARGETS="pargrav-soa" ;;
+  all) TARGETS="pargrav-aos pargrav-soa" ;;
   *) echo "usage: build.sh [aos|soa|all] [release|debug]" >&2; exit 2 ;;
 esac
 case "$CONFIG" in

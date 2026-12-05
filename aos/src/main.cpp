@@ -11,6 +11,7 @@
 #include <config_writer.hpp>
 #include <enclosure.hpp>
 #include <input_parser.hpp>
+#include <par_config.hpp>
 #include <progargs.hpp>
 
 #include "particle_system.hpp"
@@ -21,6 +22,10 @@ int main(int argc, char ** argv) try {
   common::program_arguments const progargs{vecargs};
 
   common::enclosure const box{progargs.width(), progargs.height()};
+
+  // Parallel settings from PARGRAV_*; the thread cap holds until main returns
+  auto const par          = common::par_config_from_env();
+  auto const thread_limit = common::limit_threads(par);
 
   std::ifstream input{"input/input.txt"};
   if (!input) {
@@ -41,10 +46,10 @@ int main(int argc, char ** argv) try {
   return EXIT_SUCCESS;
 
 } catch (std::exception const & e) {
-  std::cerr << "grav-aos: " << e.what() << '\n';
+  std::cerr << "pargrav-aos: " << e.what() << '\n';
   return EXIT_FAILURE;
 
 } catch (...) {
-  std::cerr << "grav-aos: Unknown exception" << '\n';
+  std::cerr << "pargrav-aos: Unknown exception" << '\n';
   return EXIT_FAILURE;
 }
