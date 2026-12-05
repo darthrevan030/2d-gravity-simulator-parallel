@@ -1,8 +1,11 @@
 #ifndef COMMON_PAR_CONFIG_HPP
 #define COMMON_PAR_CONFIG_HPP
 
+#include <oneapi/tbb/blocked_range.h>
+#include <oneapi/tbb/parallel_for.h>
+#include <oneapi/tbb/partitioner.h>
+
 #include <cstddef>
-#include <utility>
 
 namespace common {
 
@@ -19,12 +22,18 @@ struct par_config {
   std::size_t grain_collide = 1;
 };
 
-/// Calls `body(begin, end)` on sub-ranges that together cover [0, n) exactly once.
-/// For now this is sequential: one call with the whole range. The signature is final.
+/// Calls `body(begin, end)` on sub-ranges that together cover [0, n) exactly once, in parallel.
+/// `grain` is the smallest sub-range (at least 1). `body` runs on several threads at once, so it
+/// may only write to the elements of its own sub-range.
 template <class Body>
-void par_for(std::size_t n, [[maybe_unused]] std::size_t grain,
-             [[maybe_unused]] partitioner_kind kind, Body && body) {
-  std::forward<Body>(body)(std::size_t{0}, n);
+void par_for(std::size_t n, std::size_t grain, partitioner_kind kind, Body const & body) {
+  tbb::blocked_range<std::size_t> const range{0, n, grain};
+  auto const run = [&body](tbb::blocked_range<std::size_t> const & r) { body(r.begin(), r.end()); };
+  switch (kind) {
+    case partitioner_kind::simple: tbb::parallel_for(range, run, tbb::simple_partitioner{}); break;
+    case partitioner_kind::static_: tbb::parallel_for(range, run, tbb::static_partitioner{}); break;
+    case partitioner_kind::auto_: tbb::parallel_for(range, run, tbb::auto_partitioner{}); break;
+  }
 }
 
 }  // namespace common
