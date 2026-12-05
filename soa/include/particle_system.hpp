@@ -74,6 +74,9 @@ namespace soa {
     // for every particle: new velocity v=v+a*dt; new position p=p+v*dt
     void move_particles(particle_system & system, double time_step);
 
+    // one pass over the particle: each moves (velocity, then position) and then bounce off the walls
+    void move_and_bounce(particle_system & system, simulation_settings const & settings);
+
     // gravity: sets every particles acceleration from the pull of all the others
     void compute_accelerations(particle_system & system);
 
