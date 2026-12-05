@@ -106,21 +106,23 @@ namespace soa {
     }
 
     void move_and_bounce(particle_system & system, simulation_settings const & settings){
-        gsl::index const n = std::ssize(system.mass); 
-        for(gsl::index i=0; i<n; ++i){ // every particle on its own, so this loop --> par_for latas
-            move_and_bounce_particle(system, i, settings);
-        }
+        common::par_for(particle_count(system), settings.par.grain_move, settings.par.partitioner, [&system, &settings](std::size_t begin, std::size_t end) { //split particles 0..n-1 into chunks, one per task. runs on one thread for its own chunk [begin, end)
+            for (std::size_t i = begin; i != end; ++i) { // every particle in this chunk
+                move_and_bounce_particle(system, gsl::narrow_cast<gsl::index>(i), settings); // writes only particle i, so threads never clash
+            }
+      });
     }
 
-    void compute_accelerations(particle_system & system) {
-        gsl::index const n = std::ssize(system.mass);
-        for (gsl::index i = 0; i < n; ++i) { // every particle on its own, so this loop can become par_for later
-            row_acceleration(system, i);      // overwrites ax[i] and ay[i], so no reset to zero is needed
-        }
+    void compute_accelerations(particle_system & system, common::par_config const & par) { 
+        common::par_for(particle_count(system), par.grain_force, par.partitioner, [&system](std::size_t begin, std::size_t end) { // no "= ..." here: the default lives only in the header.split particles 0..n-1 into chunks, one per task. runs on one thread for its own chunk [begin, end)
+            for (std::size_t i = begin; i != end; ++i) { // every particle in this chunk
+                row_acceleration(system, gsl::narrow_cast<gsl::index>(i)); // reads everyone, writes only ax[i]/ay[i]: no race
+            }
+        });
     }
 
     void simulate_step(particle_system & system, simulation_settings const & settings) {
-        compute_accelerations(system); // 1. gravity: every particle's acceleration
+        compute_accelerations(system, settings.par); // 1. gravity: every particle's acceleration, using the run's parallel settings
         move_and_bounce(system, settings); // 2-3. v= v + a*dt, p = p + v*dt, then walls, one pass per particle
         resolve_collisions(system); // 4. merge overlapping particles
     }

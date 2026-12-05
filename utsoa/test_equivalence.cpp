@@ -34,7 +34,7 @@ namespace {
 
     soa::particle_system system = to_soa(s.bodies);
     soa::resolve_collisions(system);  // main() merges initial overlaps once before the first step
-    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt});
+    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt, common::par_config{}}); // 5th value: default parallel settings (auto partitioner, grain 1)
 
     EXPECT_EQ(soa::particle_count(system), expected.size());
     if (soa::particle_count(system) != expected.size()) { return soa::particle_count(system); }
