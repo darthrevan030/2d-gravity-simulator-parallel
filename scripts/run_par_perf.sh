@@ -8,12 +8,13 @@
 # Measures time and energy of the parallel builds on compute nodes, over layouts, partitioners,
 # thread counts and grain sizes (needs the release build). Run on the frontend without sbatch.
 # Same structure as run_perf.sh: jobs are capped at 10 minutes and at a few per user, so there is
-# one job per (layout, partitioner, threads), submitted one at a time by a background loop on the
-# frontend. Inside a job the grain sizes and the two inputs are looped over. Progress:
+# one job per (layout, partitioner, threads) (or per grain_force value too, with --split-grain),
+# submitted one at a time by a background loop on the frontend. Inside a job the grain sizes and the two inputs are looped over. Progress:
 # slurm-out/parperf-batch-<batch>.log
 #
 # Usage: scripts/run_par_perf.sh --stage N [options]
-#   --stage N           0..3, sets the defaults below (the report's evaluation stages)
+#   --stage N           0..3 or full, sets the defaults below (the report's evaluation stages, or
+#                       every combination of the options)
 #   --layouts L,...     aos, soa (or pargrav for the final build)
 #   --partitioners P,.. simple, static, auto
 #   --threads T,...     numbers, "default" (PARGRAV_THREADS unset: TBB default) or "max" (nproc of
@@ -24,7 +25,13 @@
 #                          e.g. --grain-force simple=64,static=1024,auto=256
 #   --inputs I,...      1k (1000 particles, 500 iterations), 10k (10000 particles, 100 iterations)
 #   --reps R            repetitions per point (default 5; fewer if they don't fit in the time limit)
-#   --dry-run           print the jobs that would be submitted and stop
+#   --split-grain       one job per grain_force value instead of one per (layout, partitioner,
+#                       threads), so a big grid fits in the 10 minute job limit (on for --stage full)
+#   --est-run-s S       seconds per run, only for the cost estimate (default 4; a 10k run at one
+#                       thread takes much longer, a 1k run at 16 threads much less)
+#   --dry-run           print the jobs that would be submitted, with the cost estimate, and stop
+# The cost estimate (jobs, runs, hours) is printed before every batch, with a warning for each
+# job that would not fit in the time limit.
 #
 # Stage defaults (an option on the command line replaces the default):
 #   0  AOS vs SOA   layouts aos,soa; partitioner auto; threads 1,2,4,...,256; default grains
@@ -35,6 +42,12 @@
 #   3  move/collide grain-move and grain-collide 1,64,256,1024,4096,n, each varied on its own with
 #                   the other left at its default; needs --layouts, --partitioners, --threads and
 #                   --grain-force
+#   full every combination: layouts aos,soa; partitioners simple,static,auto; threads
+#                   1,2,4,...,256,default; grain-force 1,4,16,64,256,1024,nt; grain-move and
+#                   grain-collide default. Give --grain-move/--grain-collide lists to include
+#                   those too: every extra value multiplies the number of runs (the full grid with
+#                   six values each is over 15,000 points per repetition). Rank the result with
+#                   tools/best_config.py.
 #   Inputs default to 1k,10k. To repeat a stage for the other layout, run it again with --layouts.
 #
 # Output: perf/results/p2-stage<N>/parperf_<batch>.csv (raw per-rep rows in raw_<batch>/)
@@ -230,6 +243,8 @@ GRAIN_COLLIDE=""
 INPUTS=""
 REPS=5
 DRY_RUN=0
+SPLIT=0
+EST_RUN_S=4
 MODE=product
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -242,6 +257,8 @@ while [ $# -gt 0 ]; do
     --grain-collide) GRAIN_COLLIDE="$2"; shift ;;
     --inputs) INPUTS="$2"; shift ;;
     --reps) REPS="$2"; shift ;;
+    --split-grain) SPLIT=1 ;;
+    --est-run-s) EST_RUN_S="$2"; shift ;;
     --dry-run) DRY_RUN=1 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
@@ -250,7 +267,7 @@ done
 
 die() { echo "ERROR: $*" >&2; exit 2; }
 
-[ -n "$STAGE" ] || die "--stage N is required (0..3); see the usage at the top of this script."
+[ -n "$STAGE" ] || die "--stage N is required (0..3 or full); see the usage at the top of this script."
 POW2="1,2,4,8,16,32,64,128,256"
 GRAINS_N="1,64,256,1024,4096,n"
 case "$STAGE" in
@@ -269,7 +286,13 @@ case "$STAGE" in
     : "${GRAIN_MOVE:=$GRAINS_N}"
     : "${GRAIN_COLLIDE:=$GRAINS_N}"
     MODE=separate ;;
-  *) die "--stage must be 0, 1, 2 or 3" ;;
+  full)
+    : "${LAYOUTS:=aos,soa}"
+    : "${PARTITIONERS:=simple,static,auto}"
+    : "${THREADS:=$POW2,default}"
+    : "${GRAIN_FORCE:=1,4,16,64,256,1024,nt}"
+    SPLIT=1 ;;
+  *) die "--stage must be 0, 1, 2, 3 or full" ;;
 esac
 : "${GRAIN_FORCE:=default}"
 : "${GRAIN_MOVE:=default}"
@@ -283,6 +306,7 @@ if [ "$STAGE" = 2 ] && [ "$GRAIN_FORCE" = default ]; then
   die "stage 2 needs --grain-force (the best grain per partitioner from stage 1, e.g. simple=64,static=1024,auto=256)"
 fi
 case "$REPS" in ''|*[!0-9]*|0) die "--reps must be a positive number" ;; esac
+case "$EST_RUN_S" in ''|*[!0-9]*|0) die "--est-run-s must be a positive whole number of seconds" ;; esac
 
 # positive_or <list> <what> <words that are also allowed>
 check_list() {
@@ -350,22 +374,64 @@ OUT_DIR="$ROOT/perf/results/p2-stage$STAGE"
 RAW="$OUT_DIR/raw_$BATCH"
 OUT="$OUT_DIR/parperf_$BATCH.csv"
 
-run_batch() {
+# list_jobs: one "layout partitioner threads grain_force_list" line per job. The grain_force list
+# is the partitioner's whole list, or a single value with --split-grain.
+list_jobs() {
   for layout in $(list "$LAYOUTS"); do
     for part in $(list "$PARTITIONERS"); do
+      if [ "$SPLIT" -eq 1 ]; then gf_jobs="$(list "$(filter_part "$GRAIN_FORCE" "$part")")"
+      else gf_jobs="$(filter_part "$GRAIN_FORCE" "$part")"; fi
       for thr in $(list "$THREADS"); do
-        label="$layout $part threads=$thr"
-        if [ "$DRY_RUN" -eq 1 ]; then
-          echo "job: $label  inputs=$INPUTS grain force=$(filter_part "$GRAIN_FORCE" "$part") move=$(filter_part "$GRAIN_MOVE" "$part") collide=$(filter_part "$GRAIN_COLLIDE" "$part") reps=$REPS"
-          continue
-        fi
-        raw="$RAW/${layout}_${part}_${thr}.csv"
-        submit_wait "$label" --job "$ROOT" "$(new_work)" "$raw" "$STAGE" "$layout" "$part" "$thr" \
-          "$INPUTS" "$GRAIN_FORCE" "$GRAIN_MOVE" "$GRAIN_COLLIDE" "$MODE" "$REPS" || true
+        for gf in $gf_jobs; do echo "$layout $part $thr $gf"; done
       done
     done
   done
-  [ "$DRY_RUN" -eq 0 ] || return 0
+}
+
+# count <a,b,c>: the number of entries
+count() { list "$1" | wc -l | tr -d ' '; }
+
+# runs_in_job <partitioner> <grain_force list>: runs one job makes (points x inputs x reps)
+runs_in_job() {
+  n_gf="$(count "$2")"
+  n_gm="$(count "$(filter_part "$GRAIN_MOVE" "$1")")"
+  n_gc="$(count "$(filter_part "$GRAIN_COLLIDE" "$1")")"
+  if [ "$MODE" = separate ]; then points=$((n_gf * (1 + n_gm + n_gc))); else points=$((n_gf * n_gm * n_gc)); fi
+  echo $((points * $(count "$INPUTS") * REPS))
+}
+
+JOBS="$(mktemp "$ROOT/perf/work.XXXXXX")"
+
+# plan: print the cost of the batch (and each job with --dry-run)
+plan() {
+  n_jobs=0; n_runs=0; n_long=0
+  while read -r layout part thr gf; do
+    runs="$(runs_in_job "$part" "$gf")"
+    est=$((runs * EST_RUN_S))
+    n_jobs=$((n_jobs + 1)); n_runs=$((n_runs + runs))
+    note=""
+    if [ "$est" -gt "$LIMIT_S" ]; then n_long=$((n_long + 1)); note="  <- over the time limit, will be cut short"; fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+      echo "job: $layout $part threads=$thr grain_force=$gf  runs=$runs est=${est}s$note"
+    fi
+  done <"$JOBS"
+  total_s=$((n_runs * EST_RUN_S))
+  echo "plan: $n_jobs jobs, $n_runs runs, about $((total_s / 3600)) h $((total_s % 3600 / 60)) min at ${EST_RUN_S} s per run (rough; jobs run one after another)"
+  if [ "$n_long" -gt 0 ]; then
+    echo "WARNING: $n_long job(s) would not fit in the $LIMIT_S s limit at that rate; their last points are skipped."
+    echo "         Use --split-grain, fewer values, or fewer --reps."
+  fi
+}
+
+run_batch() {
+  while read -r layout part thr gf; do
+    label="$layout $part threads=$thr grain_force=$gf"
+    JOB_NO=$((${JOB_NO:-0} + 1))
+    raw="$RAW/$(printf %04d "$JOB_NO")_${layout}_${part}_${thr}.csv"
+    submit_wait "$label" --job "$ROOT" "$(new_work)" "$raw" "$STAGE" "$layout" "$part" "$thr" \
+      "$INPUTS" "$gf" "$GRAIN_MOVE" "$GRAIN_COLLIDE" "$MODE" "$REPS" || true
+  done <"$JOBS"
+  rm -f "$JOBS"
   collect "$RAW" "$OUT"
   if ls "$RAW"/*.skipped >/dev/null 2>&1; then
     echo "WARNING: points skipped because they did not fit in the job time limit (rerun them with fewer reps):"
@@ -373,8 +439,10 @@ run_batch() {
   fi
 }
 
+list_jobs >"$JOBS"
+plan
 if [ "$DRY_RUN" -eq 1 ]; then
-  run_batch
+  rm -f "$JOBS"
   exit 0
 fi
 
