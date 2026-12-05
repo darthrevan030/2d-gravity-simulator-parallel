@@ -41,3 +41,8 @@ jobs:
       - name: Functional tests
         if: matrix.config == 'release'
         run: scripts/ftest.sh --no-build --full
+
+      # Same cases at 1 and 4 threads under each partitioner: all must give identical output
+      - name: Functional tests, thread and partitioner sweep
+        if: matrix.config == 'release'
+        run: scripts/ftest.sh --no-build --threads 1,4 --partitioners simple,static,auto
