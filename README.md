@@ -34,6 +34,12 @@ Run the programs from a directory that contains `input/input.txt`. They write
 - clang-tidy (optional, for static analysis)
 
 GSL (v5.0.0) and GoogleTest (v1.18.0) are downloaded automatically at configure time.
+Intel oneTBB is not downloaded: install it first (`find_package(TBB REQUIRED)` fails without it).
+
+| Platform | Install |
+|---|---|
+| macOS | `brew install tbb` |
+| Ubuntu, WSL, CI | `sudo apt install -y libtbb-dev` |
 Python 3 is needed for `tools/compare.py` (used by the functional tests); matplotlib
 is needed only for `tools/plot.py`.
 

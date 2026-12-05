@@ -14,6 +14,7 @@ set(CURRENT_DIR_SRC_FILES
   "${CMAKE_CURRENT_SOURCE_DIR}/test_physics.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/test_collision_rules.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/test_collision_grid.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/test_par_config.cpp"
 )
 
 add_unit_test_target(

@@ -43,6 +43,9 @@ set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)           # Disable Google Mock
 
 FetchContent_MakeAvailable(GSL googletest)
 
+# Intel oneTBB, for the parallel loops (not fetched: installed on the system or from a module)
+find_package(TBB REQUIRED)
+
 if (ENABLE_CLANG_TIDY)
     find_program(CLANG_TIDY_EXE NAMES clang-tidy-22 clang-tidy)
     message(STATUS "Found clang-tidy: ${CLANG_TIDY_EXE}")
