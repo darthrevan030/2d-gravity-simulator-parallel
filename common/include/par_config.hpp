@@ -2,10 +2,14 @@
 #define COMMON_PAR_CONFIG_HPP
 
 #include <oneapi/tbb/blocked_range.h>
+#include <oneapi/tbb/global_control.h>
 #include <oneapi/tbb/parallel_for.h>
 #include <oneapi/tbb/partitioner.h>
 
 #include <cstddef>
+#include <functional>
+#include <optional>
+#include <string>
 
 namespace common {
 
@@ -21,6 +25,22 @@ struct par_config {
   std::size_t grain_move = 1;
   std::size_t grain_collide = 1;
 };
+
+/// Returns the value of an environment variable, or nothing when it is not set.
+using env_lookup = std::function<std::optional<std::string>(std::string const &)>;
+
+/// Builds the config from PARGRAV_THREADS, PARGRAV_PARTITIONER (simple, static or auto) and
+/// PARGRAV_GRAIN_FORCE / _MOVE / _COLLIDE, read through `lookup`. An unset variable keeps its
+/// default. Throws `std::invalid_argument` for a set but bad value: empty, zero, negative, not a
+/// whole number, out of range, or an unknown partitioner.
+[[nodiscard]] par_config par_config_from_env(env_lookup const & lookup);
+
+/// Same, reading the real environment. Call it once in `main`, before any thread starts.
+[[nodiscard]] par_config par_config_from_env();
+
+/// Caps TBB at `cfg.threads` threads for as long as the result lives, so keep it in a variable in
+/// `main`. Empty (no cap, TBB default) when `cfg.threads` is 0.
+[[nodiscard]] std::optional<tbb::global_control> limit_threads(par_config const & cfg);
 
 /// Calls `body(begin, end)` on sub-ranges that together cover [0, n) exactly once, in parallel.
 /// `grain` is the smallest sub-range (at least 1). `body` runs on several threads at once, so it

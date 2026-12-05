@@ -4,6 +4,7 @@ target_sources(common PRIVATE
     src/input_parser.cpp
     src/config_writer.cpp
     src/collision_grid.cpp
+    src/par_config.cpp
     include/point.hpp
     include/par_config.hpp
 )
