@@ -29,20 +29,15 @@ void particle_system::simulate(
     {
         auto accelerations = compute_accelerations();
 
-        for (std::size_t i = 0; i < particles_.size(); ++i)
-        {
-            common::update_kinematics(
-                particles_.at(i).pos,
-                particles_.at(i).vel,
-                accelerations.at(i),
-                dt);
-
-            common::apply_rebound(
-                particles_.at(i).pos,
-                particles_.at(i).vel,
-                particles_.at(i).radius,
-                common::enclosure{width, height});
-        }
+        common::enclosure const box{width, height};
+        auto const move = [&](std::size_t begin, std::size_t end) {
+            for(std::size_t i = begin; i < end; ++i) {
+                auto & p = particles_.at(i);
+                common::update_kinematics(p.pos, p.vel, accelerations.at(i), dt);
+                common::apply_rebound(p.pos, p.vel, p.radius, box);
+            }
+        };
+        move(0, particles_.size());
 
         process_collisions();
     }

@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <iterator>
 #include <vector>
+#include <utility>
 
 #include "collision_grid.hpp"
 #include "collision_rules.hpp"
@@ -45,21 +46,30 @@ namespace aos {
     double const max_radius = std::ranges::max(particles_, {}, &particle::radius).radius;
     common::collision_grid const grid{centres, max_radius};
 
+    // 1. Find: every overlapping pair (i < j), in (i, j) order. A merge only changes mass and
+    //    velocity, never positions or radii, so all pairs can be found before any merge.
+    //    When C2 lands this whole block becomes common::find_overlapping_pairs(...).
+    std::vector<std::pair<std::size_t, std::size_t>> pairs;
     std::vector<std::size_t> later;
-    bool any_merged = false;
     for (std::size_t i = 0; i < particles_.size(); ++i) {
-      grid.later_neighbours(i, later);  // ascending, so the same order as checking every j > i
+      grid.later_neighbours(i, later);  // ascending, so pairs stay sorted by (i, j)
+      particle const & first = particles_.at(i);
       for (std::size_t const j : later) {
-        particle & first  = particles_.at(i);
-        particle & second = particles_.at(j);
-        if (first.mass <= 0.0) { break; }  // first is gone: the rest of its row is skipped
-        if (second.mass <= 0.0 or
-            !common::checkcollision(first.pos, first.radius, second.pos, second.radius)) {
-          continue;
+        particle const & second = particles_.at(j);
+        if (common::checkcollision(first.pos, first.radius, second.pos, second.radius)) {
+          pairs.emplace_back(i, j);
         }
-        merge_pair(first, second);
-        any_merged = true;
       }
+    }
+
+    // 2. Apply in (i, j) order; a particle already absorbed (mass 0) is skipped.
+    bool any_merged = false;
+    for (auto const & [i, j] : pairs) {
+      particle & first  = particles_.at(i);
+      particle & second = particles_.at(j);
+      if (first.mass <= 0.0 or second.mass <= 0.0) { continue; }
+      merge_pair(first, second);
+      any_merged = true;
     }
     if (any_merged) {
       std::erase_if(particles_, [](particle const & p) { return p.mass <= 0.0; });
