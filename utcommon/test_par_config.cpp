@@ -2,6 +2,7 @@
 
 #include <oneapi/tbb/global_control.h>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <vector>
@@ -13,8 +14,8 @@ namespace {
 using common::par_config;
 using common::partitioner_kind;
 
-constexpr partitioner_kind all_kinds[] = {partitioner_kind::simple, partitioner_kind::static_,
-                                          partitioner_kind::auto_};
+constexpr std::array all_kinds{partitioner_kind::simple, partitioner_kind::static_,
+                               partitioner_kind::auto_};
 
 TEST(ParConfig, Defaults) {
   par_config const cfg;
@@ -29,7 +30,7 @@ TEST(ParConfig, Defaults) {
 void expect_exact_cover(std::size_t n, std::size_t grain, partitioner_kind kind) {
   std::vector<std::atomic<int>> hits(n);
   common::par_for(n, grain, kind, [&](std::size_t begin, std::size_t end) {
-    for (std::size_t i = begin; i < end; ++i) { hits[i].fetch_add(1); }
+    for (std::size_t i = begin; i < end; ++i) { hits.at(i).fetch_add(1); }
   });
   for (auto const & h : hits) { EXPECT_EQ(h.load(), 1); }
 }
