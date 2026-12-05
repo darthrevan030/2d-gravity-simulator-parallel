@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <iterator>
 #include <ranges> // std::views::zip
-#include <span>
+#include <utility> // std::pair
 #include <vector>
 
 namespace soa{
@@ -54,25 +54,33 @@ namespace soa{
             return out;
         }
 
-        // one "row" of the scan: particle i against the LATER particles j that the grid found near it
-        // (ascending, so the same order as checking every later particle); merges every overlapping pair;
-        // stops early if particle i itself gets absorbed. returns true if anything merged
-        bool merge_row(particle_system & system, gsl::index i, std::span<std::size_t const> later) {
-            bool merged = false; // nothing merged yet
-            for (std::size_t const later_j : later) {
-                if (not is_alive(system, i)) { break; } // i was absorbed: the rest of its row is skipped
-                auto const j = gsl::narrow_cast<gsl::index>(later_j);
-                if (not is_alive(system, j) or not particles_collide(system, i, j)) { continue; }  // skip this pair
-                if (first_absorbs_second(system, i, j)) {  // i wins
-                    absorb(system, i, j);
-                    gsl::at(system.mass, j) = 0.0;  // tombstone: j is gone, keep checking i against the rest
-                } else { // j wins
-                    absorb(system, j, i);
-                    gsl::at(system.mass, i) = 0.0;  // tombstone: i is gone, the next check ends this row
+        // 1. find: every overlapping pair (i < j), in (i, j) order. a merge only changes mass and velocity, never positions or radii, 
+        // so all pairs can be found before any merge
+        // (when C2 lands, this becomes common::find_overlapping_pairs, as in aos)
+        std::vector<std::pair<std::size_t, std::size_t>> find_overlapping_pairs(particle_system const & system,
+                                                                                common::collision_grid const & grid) {
+            std::vector<std::pair<std::size_t, std::size_t>> pairs; // overlapping pairs found so far
+            std::vector<std::size_t> later;                         // reused for every row
+            for (std::size_t i = 0; i < particle_count(system); ++i) {
+                grid.later_neighbours(i, later); // ascending, so pairs stay sorted by (i, j)
+                for (std::size_t const j : later) {
+                    if (particles_collide(system, gsl::narrow_cast<gsl::index>(i), gsl::narrow_cast<gsl::index>(j))) {
+                        pairs.emplace_back(i, j); // remember it; nothing merges yet
+                    }
                 }
-                merged = true;
             }
-            return merged;
+            return pairs;
+        }
+
+        // 2. apply one pair: the winner absorbs the loser, and the loser is marked with mass 0 (tombstone)
+        void merge_pair(particle_system & system, gsl::index i, gsl::index j) {
+            if (first_absorbs_second(system, i, j)) {  // i wins
+                absorb(system, i, j);
+                gsl::at(system.mass, j) = 0.0;          // j is gone
+            } else {                                    // j wins
+                absorb(system, j, i);
+                gsl::at(system.mass, i) = 0.0;          // i is gone
+            }
         }
 
     } // namespace
@@ -135,12 +143,15 @@ namespace soa{
         // nothing moves during the pass, so a grid built once stays valid for all of it
         auto const points = centres(system);
         common::collision_grid const grid{points, std::ranges::max(system.radius)};
-        std::vector<std::size_t> later; // reused for every row
         bool any_merged = false;
-        for (std::size_t i = 0; i < particle_count(system); ++i) { // every row, in id order
-            grid.later_neighbours(i, later);
-            if (merge_row(system, gsl::narrow_cast<gsl::index>(i), later)) { any_merged = true; }
+        for (auto const & [i, j] : find_overlapping_pairs(system, grid)) { // in (i, j) order
+            auto const a = gsl::narrow_cast<gsl::index>(i);
+            auto const b = gsl::narrow_cast<gsl::index>(j);
+            if (not is_alive(system, a) or not is_alive(system, b)) { continue; } // one already absorbed: skip
+            merge_pair(system, a, b);
+            any_merged = true;
         }
-        if (any_merged) { remove_absorbed(system); } // only do the removal pass if something merged
+        if (any_merged) { 
+            remove_absorbed(system); } // only do the removal pass if something merged
     }
 }
