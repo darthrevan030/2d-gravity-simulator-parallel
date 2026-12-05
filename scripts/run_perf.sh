@@ -4,7 +4,8 @@
 #SBATCH --error=slurm-out/perf-%j.err
 #SBATCH --exclusive
 #SBATCH --time=00:10:00
-# Measures time and energy of grav-aos and grav-soa on compute nodes (needs the release build).
+# Measures time and energy of pargrav-aos and pargrav-soa (grav-* in a Project 1 checkout) on
+# compute nodes (needs the release build).
 # Run on the frontend without sbatch. Jobs are capped at 10 minutes and at a few per user, so
 # each point and implementation is its own job, and a background loop on the frontend submits
 # them one at a time, then collects the results. Progress: slurm-out/perf-batch-<batch>.log
@@ -46,10 +47,20 @@ require_job() {
   [ -n "${SLURM_JOB_ID:-}" ] || { echo "ERROR: $1 is only for the Slurm job; run scripts/run_perf.sh." >&2; exit 1; }
 }
 
+# impl_bin <root> <impl>: release binary of a layout, pargrav-<impl> (Project 2) or, in a Project 1
+# checkout, grav-<impl>; prints the pargrav path when neither exists, for the error message
+impl_bin() {
+  for name in "pargrav-$2" "grav-$2"; do
+    b="$1/out/build/default/$2/Release/$name"
+    if [ -x "$b" ]; then echo "$b"; return 0; fi
+  done
+  echo "$1/out/build/default/$2/Release/pargrav-$2"
+}
+
 # --point <root> <work> <raw csv> <impl> <scenario> <input> <n> <iterations> <reps> <tag>
 point_job() {
   root="$1"; work="$2"; raw="$3"; impl="$4"; scen="$5"; input="$6"; n="$7"; it="$8"; reps="$9"; tag="${10}"
-  bin="$root/out/build/default/$impl/Release/grav-$impl"
+  bin="$(impl_bin "$root" "$impl")"
   [ -x "$bin" ] || { echo "ERROR: $bin not found; run scripts/build.sh first." >&2; exit 1; }
   trap 'rm -rf "$work" 2>/dev/null || true' EXIT
   head -n "$n" "$input" >"$work/input/input.txt"
@@ -137,7 +148,7 @@ valgrind_job() {
   csv="$root/perf/results/valgrind_${SLURM_JOB_ID}.csv"
   echo "impl,cache,I1,D1,LL,iterations,I_refs,D_refs,D1_misses,D1_miss_rate_pct,LLd_misses,LL_miss_rate_pct,branches,mispredicts,mispred_rate_pct" >"$csv"
   for impl in aos soa; do
-    bin="$root/out/build/default/$impl/Release/grav-$impl"
+    bin="$(impl_bin "$root" "$impl")"
     while read -r name i1 d1 ll; do
       base="$root/perf/results/cachegrind-${name}_${impl}_${SLURM_JOB_ID}"
       if [ "$i1" = - ]; then sim=""; else sim="--I1=$i1 --D1=$d1 --LL=$ll"; fi
@@ -240,13 +251,13 @@ wait_build() {
   state="$(sacct -n -X -j "$AFTER" -o State 2>/dev/null | tr -d ' ' | head -n 1)"
   [ -z "$state" ] || [ "$state" = COMPLETED ] || { echo "build job $AFTER ended $state; not measuring"; return 1; }
   for impl in aos soa; do
-    [ -x "$ROOT/out/build/default/$impl/Release/grav-$impl" ] || { echo "grav-$impl missing after build"; return 1; }
+    [ -x "$(impl_bin "$ROOT" "$impl")" ] || { echo "pargrav-$impl missing after build"; return 1; }
   done
 }
 
 if [ -z "$AFTER" ]; then
   for impl in aos soa; do
-    bin="$ROOT/out/build/default/$impl/Release/grav-$impl"
+    bin="$(impl_bin "$ROOT" "$impl")"
     [ -x "$bin" ] || { echo "ERROR: $bin not found; run scripts/build.sh first." >&2; exit 1; }
   done
 fi
