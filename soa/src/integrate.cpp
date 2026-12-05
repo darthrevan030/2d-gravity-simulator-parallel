@@ -2,7 +2,6 @@
 
 #include <cmath> // abs value
 #include <gsl/gsl>
-#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include <ranges>  // std::views::zip get several vectors side by side
@@ -38,40 +37,46 @@ namespace soa {
             }
         } // velocity first so when the position line runs, vel holds new velocity, otherwise the positions would use old velocity
 
-        // adds the gravity btwn partile i and every later particle j:
-        // +F to particle i and -F to partile j (equal and opposite) so each pair is done once
-        // performance: i's sum is kept in locals (a reference into ax would make the compiler reload it
-        // every pair, since ax[j] is written in the same loop), and the later particles are walked with
-        // plain iterators, which g++ vectorizes (a zip | drop view it does not)
-        void add_forces_with_later_particles(particle_system & system, gsl::index i){
+        // gravity froce on one particle from a block of other particles
+        struct force_sum{
+            double fx = 0.0;
+            double fy = 0.0;
+        };
+        
+        // adds up the gravity that particles [first,last) put on particle i (i never on block)
+        // only reads the vectors and keeps the sum in locals, so particles i can later run on different threads
+        //  without writing to the same place; plain iterators so g++ can still vectorise the loop
+        force_sum force_from_block(particle_system const & system, gsl::index i, gsl::index first, gsl::index last) {
             double const xi = gsl::at(system.x, i);     // particle i's values, read once
             double const yi = gsl::at(system.y, i);
             double const mi = gsl::at(system.mass, i);
-            double fxi      = 0.0;                      // particle i's force from the later particles
-            double fyi      = 0.0;
-            auto const first = static_cast<std::ptrdiff_t>(i + 1); // only particles after i
-            auto xj  = system.x.cbegin() + first;
-            auto yj  = system.y.cbegin() + first;
-            auto mj  = system.mass.cbegin() + first;
-            auto fxj = system.ax.begin() + first;
-            auto fyj = system.ay.begin() + first;
-            for (auto const x_end = system.x.cend(); xj != x_end; ++xj, ++yj, ++mj, ++fxj, ++fyj) {
+            double fx       = 0.0;                      // running sum, kept in a local (a register)
+            double fy       = 0.0;
+            auto xj = system.x.cbegin() + first;        // first particle of the block
+            auto yj = system.y.cbegin() + first;
+            auto mj = system.mass.cbegin() + first;
+            for (auto const x_end = system.x.cbegin() + last; xj != x_end; ++xj, ++yj, ++mj) {
                 double const dx         = *xj - xi;                      // p_j - p_i
                 double const dy         = *yj - yi;
                 double const dist_sq    = dx * dx + dy * dy;             // |p_j - p_i|^2
                 double const dist_cubed = dist_sq * std::sqrt(dist_sq);  // |p_j - p_i|^3, no pow()
                 double const scale      = gravitational_constant * mi * *mj / dist_cubed; // one division per pair
-                double const fx         = scale * dx;                    // G mi mj (p_j - p_i) / |p_j - p_i|^3
-                double const fy         = scale * dy;
-                fxi += fx;  // i is pulled toward j
-                fyi += fy;
-                *fxj -= fx;  // j is pulled toward i, same size, opposite direction
-                *fyj -= fy;
+                fx += scale * dx;  // i is pulled toward j
+                fy += scale * dy;
             }
-            gsl::at(system.ax, i) += fxi; // add to what the earlier particles already gave i
-            gsl::at(system.ay, i) += fyi;
+            return force_sum{fx, fy};
         }
 
+        // particle i's acceleration from every other particle: the ones before it and the ones after it,
+        // as two separate loops so there is no "j == i" check inside the loop
+        void row_acceleration(particle_system & system, gsl::index i) {
+            gsl::index const n = std::ssize(system.mass);                   // number of particles
+            force_sum const before = force_from_block(system, i, 0, i);     // particles 0 .. i-1
+            force_sum const after  = force_from_block(system, i, i + 1, n); // particles i+1 .. n-1
+            double const mi = gsl::at(system.mass, i);
+            gsl::at(system.ax, i) = (before.fx + after.fx) / mi;  // a = F / m, written only into i's own slot
+            gsl::at(system.ay, i) = (before.fy + after.fy) / mi;
+        }
     } // namespace
 
     void bounce_off_walls(particle_system & system, double width, double height) {
@@ -85,15 +90,9 @@ namespace soa {
     }
 
     void compute_accelerations(particle_system & system) {
-        std::ranges::fill(system.ax, 0.0); // 1. start from zero (forget last step's values)
-        std::ranges::fill(system.ay, 0.0);
         gsl::index const n = std::ssize(system.mass);
-        for (gsl::index i = 0; i < n; ++i) {  // 2. every pair (i, j) with i < j, exactly once
-            add_forces_with_later_particles(system, i);
-        }
-        for (auto && [fx, fy, m] : std::views::zip(system.ax, system.ay, system.mass)) {
-            fx = fx / m;  // 3. a = F / m (ax held the force sum until now)
-            fy = fy / m;
+        for (gsl::index i = 0; i < n; ++i) { // every particle on its own, so this loop can become par_for later
+            row_acceleration(system, i);      // overwrites ax[i] and ay[i], so no reset to zero is needed
         }
     }
 
