@@ -3,6 +3,7 @@
 #include <config_writer.hpp> // common::write_config: writes init_config.txt and final_config.txt
 #include <enclosure.hpp> // common::enclosure: box width and height together
 #include <input_parser.hpp> // common::parse_input_stream: reads input lines into particle records
+#include <par_config.hpp> // common::par_config_from_env, limit_threads: PARGRAV_* settings and thread cap
 #include <progargs.hpp> // professor's argument checker (common::program_arguments)
 
 #include <cstdlib> // EXIT_SUCCESS, EXIT_FAILURE
@@ -19,6 +20,9 @@ int main(int argc, char ** argv) try { // try: any error jumps to catch below
   std::vector<std::string> const vecargs{spnargs.begin(), spnargs.end()}; // turn the arguments into strings
   common::program_arguments const progargs{vecargs}; // check all 4 (throws if anything is wrong)
   common::enclosure const box{progargs.width(), progargs.height()}; // box as common parser and writer want it
+
+  auto const par = common::par_config_from_env(); // PARGRAV_* variables (throws on a bad value)
+  auto const thread_limit = common::limit_threads(par); // thread cap, held until main returns
 
   soa::simulation_settings settings; // copy the 4 values into own struct
   settings.iterations = progargs.num_iterations();
@@ -44,10 +48,10 @@ int main(int argc, char ** argv) try { // try: any error jumps to catch below
   return EXIT_SUCCESS; // 0 = everything went fine
 
 } catch (std::exception const & e) { // any error: message on stderr, prefixed with the program name
-  std::cerr << "grav-soa: " << e.what() << '\n';
+  std::cerr << "pargrav-soa: " << e.what() << '\n';
   return EXIT_FAILURE; // non-zero = something went wrong
 
 } catch (...) { // anything that isn't a std::exception (shouldn't happen)
-  std::cerr << "grav-soa: Unknown exception" << '\n';
+  std::cerr << "pargrav-soa: Unknown exception" << '\n';
   return EXIT_FAILURE;
 }

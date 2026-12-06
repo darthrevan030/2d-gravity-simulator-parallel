@@ -3,6 +3,7 @@ set(COMMON_SRC_FILES
   "${CMAKE_SOURCE_DIR}/common/src/input_parser.cpp"
   "${CMAKE_SOURCE_DIR}/common/src/config_writer.cpp"
   "${CMAKE_SOURCE_DIR}/common/src/collision_grid.cpp"
+  "${CMAKE_SOURCE_DIR}/common/src/par_config.cpp"
 )
 
 set(CURRENT_DIR_SRC_FILES 

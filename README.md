@@ -1,26 +1,29 @@
 # 2D Gravity Simulator
 
-Sequential C++23 simulation of gravitationally interacting objects in a closed
-2D enclosure, for the Computer Architecture course at UC3M. There are two
-implementations of the same simulation, built from the same repository:
+C++23 simulation of gravitationally interacting objects in a closed 2D enclosure,
+for the Computer Architecture course at UC3M, parallelised with Intel oneTBB
+(Project 2). There are two implementations of the same simulation, built from the
+same repository:
 
 | Executable | Particle storage |
 |---|---|
-| `grav-aos` | array of structures (one `particle` struct per object) |
-| `grav-soa` | structure of arrays (one vector per attribute) |
+| `pargrav-aos` | array of structures (one `particle` struct per object) |
+| `pargrav-soa` | structure of arrays (one vector per attribute) |
 
-The program is sequential. No threads or parallelism are used.
+Thread count, partitioner and grain sizes come from `PARGRAV_*` environment
+variables (see [Parallel settings](#parallel-settings)). The Project 1 sequential
+version is the `Project-1-Delivered` tag.
 
 ## Quick start
 
 ```bash
 CXX=g++-15 cmake --preset default      # configure (downloads GSL and GoogleTest)
-cmake --build --preset release         # builds grav-aos and grav-soa
+cmake --build --preset release         # builds pargrav-aos and pargrav-soa
 
 mkdir -p run/input && cp input/input1K.txt run/input/input.txt
 cd run
-../out/build/default/aos/Release/grav-aos 500 1000 1000 0.25
-../out/build/default/soa/Release/grav-soa 500 1000 1000 0.25
+../out/build/default/aos/Release/pargrav-aos 500 1000 1000 0.25
+PARGRAV_THREADS=8 ../out/build/default/soa/Release/pargrav-soa 500 1000 1000 0.25
 ```
 
 Run the programs from a directory that contains `input/input.txt`. They write
@@ -77,21 +80,21 @@ Build tree: `out/build/default/<folder>/<Configuration>/<target>`
 
 | Target | Kind | Source folder | Release binary |
 |---|---|---|---|
-| `grav-aos` | executable | `aos/` | `out/build/default/aos/Release/grav-aos` |
-| `grav-soa` | executable | `soa/` | `out/build/default/soa/Release/grav-soa` |
+| `pargrav-aos` | executable | `aos/` | `out/build/default/aos/Release/pargrav-aos` |
+| `pargrav-soa` | executable | `soa/` | `out/build/default/soa/Release/pargrav-soa` |
 | `common` | static library | `common/` | linked into both executables |
 | `utcommon` | unit tests | `utcommon/` | `out/build/default/utcommon/Release/utcommon` |
 | `utaos` | unit tests | `utaos/` | `out/build/default/utaos/Release/utaos` |
 | `utsoa` | unit tests | `utsoa/` | `out/build/default/utsoa/Release/utsoa` |
 
-Naming: `grav-<layout>` for the simulators and `ut<folder>` for the unit-test
+Naming: `pargrav-<layout>` for the simulators and `ut<folder>` for the unit-test
 executables (`ut` + `common`, `aos` or `soa`). Replace `Release` with `Debug` for the debug build.
 
 ## Run
 
 ```
-grav-aos <num_iterations> <width> <height> <time_step>
-grav-soa <num_iterations> <width> <height> <time_step>
+pargrav-aos <num_iterations> <width> <height> <time_step>
+pargrav-soa <num_iterations> <width> <height> <time_step>
 ```
 
 | Argument | Meaning |
@@ -100,7 +103,7 @@ grav-soa <num_iterations> <width> <height> <time_step>
 | `width`, `height` | size of the enclosure |
 | `time_step` | duration of one step |
 
-Example: `grav-aos 100 1000 1000 0.25`
+Example: `pargrav-aos 100 1000 1000 0.25`
 
 **Input:** `input/input.txt` in the current directory. One object per line, six
 values: mass, radius, x, y, vx, vy. Invalid objects are dropped.
@@ -113,12 +116,28 @@ values: mass, radius, x, y, vx, vy. Invalid objects are dropped.
 
 Both start with a header line `width height time_step count`, followed by one line
 per object: `id: m r x y vx vy`. Both executables produce the same results.
-On wrong arguments or missing input they exit with a non-zero code and print a
-message prefixed `grav-aos:` / `grav-soa:` on stderr.
+On wrong arguments, a bad `PARGRAV_*` value or missing input they exit with a
+non-zero code and print a message prefixed `pargrav-aos:` / `pargrav-soa:` on stderr.
 
 Example inputs in the repository's `input/` folder: `input1.txt`, `input1K.txt`
 (1,000 objects) and `input10K.txt` (10,000 objects). Copy one to `input/input.txt`
 in your run directory.
+
+### Parallel settings
+
+Read once at start-up (`common::par_config_from_env`). An unset variable keeps its default;
+a set variable must be a whole number of at least 1 (or a partitioner name), otherwise the
+program stops with an error.
+
+| Variable | Values | Default |
+|---|---|---|
+| `PARGRAV_THREADS` | maximum number of threads (`tbb::global_control`) | TBB default (all cores) |
+| `PARGRAV_PARTITIONER` | `simple`, `static` or `auto` | `auto` |
+| `PARGRAV_GRAIN_FORCE` | grain size of the gravity loop | 1 |
+| `PARGRAV_GRAIN_MOVE` | grain size of the move and walls loop | 1 |
+| `PARGRAV_GRAIN_COLLIDE` | grain size of the overlap detection loop | 1 |
+
+Example: `PARGRAV_THREADS=16 PARGRAV_PARTITIONER=static PARGRAV_GRAIN_FORCE=64 pargrav-soa 100 1000 1000 0.25`
 
 ## Test
 
@@ -141,8 +160,12 @@ directory whose `input/input.txt` is the case's `input.txt`, then compare the ou
 
 The helper scripts are in `scripts/` and are not needed to build or run:
 `utest.sh`, `ftest.sh` (all functional cases plus error cases), `check_coverage.sh`
-(coverage), and `build.sh`, `run_perf.sh`, `run_build_perf.sh` (slurm jobs for the avignon
-cluster; measurements are in `perf/results/`, plots made with `tools/plot.py`).
+(coverage), and `build.sh`, `run_perf.sh`, `run_build_perf.sh`, `run_par_perf.sh`,
+`probe_node.sh` (slurm jobs for the avignon cluster; measurements are in `perf/results/`,
+plots made with `tools/plot.py` and `tools/plot_par.py`, ranking with `tools/best_config.py`).
+
+`ftest.sh --threads 1,8 --partitioners simple,static,auto` runs every functional case once per
+(threads, partitioner) pair and also checks that all of them give byte-identical output.
 CI (`.github/workflows/`) builds Debug and Release with g++-15 and runs the tests and
 clang-tidy on pull requests.
 
@@ -183,19 +206,22 @@ Life of a particle:
 ├── CMakeLists.txt, CMakePresets.json, cmake/   build configuration (presets, test helper)
 ├── common/        static library shared by both versions
 │   ├── include/   progargs, input_parser, config_writer, physics, collision_rules,
-│   │              collision_grid, point, vector, enclosure, particle_record, constants
-│   └── src/       progargs, input_parser, config_writer, collision_grid
-├── aos/           grav-aos
+│   │              collision_grid, point, vector, enclosure, particle_record, constants,
+│   │              par_config
+│   └── src/       progargs, input_parser, config_writer, collision_grid, par_config
+├── aos/           pargrav-aos
 │   ├── include/   particle, particle_system
 │   └── src/       main, particle_system, integrate, collisions
-├── soa/           grav-soa
+├── soa/           pargrav-soa
 │   ├── include/   particle_system
-│   └── src/       main, particle_system, integrate, collisions, file_io
+│   └── src/       main, particle_system, integrate, collisions
 ├── utcommon/, utaos/, utsoa/   unit tests (GoogleTest), one folder per library/executable
 ├── testutil/      helpers shared by the unit tests
 ├── ftest/         functional tests: cases/ (hand-made) and reference/ (instructor's 1k, 10k)
-├── scripts/       build.sh, utest.sh, ftest.sh, check_coverage.sh, run_perf.sh, run_build_perf.sh
-├── tools/         compare.py (output comparison), plot.py (performance plots)
+├── scripts/       build.sh, utest.sh, ftest.sh, check_coverage.sh, run_perf.sh, run_build_perf.sh,
+│                  run_par_perf.sh, probe_node.sh
+├── tools/         compare.py (output comparison), plot.py, plot_par.py (performance plots),
+│                  best_config.py (parallel configuration ranking)
 ├── input/         example inputs: input1.txt, input1K.txt, input10K.txt
 ├── perf/results/  performance measurements
 ├── docs/          design diagrams (images)
