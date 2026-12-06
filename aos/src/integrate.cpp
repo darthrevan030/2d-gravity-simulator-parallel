@@ -2,6 +2,7 @@
 #include <span>
 #include <vector>
 
+#include "par_config.hpp"
 #include "particle_system.hpp"
 #include "physics.hpp"
 
@@ -29,12 +30,28 @@ namespace aos {
     return common::vec2d{(low_x + high_x) / pi.mass, (low_y + high_y) / pi.mass};
   }
 
-  std::vector<common::vec2d> particle_system::compute_accelerations() const {
-    std::vector<common::vec2d> acc(particles_.size());
-    for (std::size_t i = 0; i < particles_.size(); ++i) {
-      acc.at(i) = row_acceleration(i);
-    }
-    return acc;
+   void particle_system::compute_accelerations(std::vector<common::vec2d> & acc) const {
+    // Each row reads every particle and writes only acc[i], so the chunks never write to the
+    // same place: no races, and the result is the same for any thread count or partitioner.
+    common::par_for(particles_.size(), par_.grain_force, par_.partitioner,
+                    [this, &acc](std::size_t begin, std::size_t end) {
+                      for (std::size_t i = begin; i < end; ++i) {
+                        acc.at(i) = row_acceleration(i);
+                      }
+                    });
+  }
+
+  void particle_system::move_particles(std::vector<common::vec2d> const & acc, double dt,
+                                       common::enclosure const & box) {
+    // Each particle only touches itself, so the chunks run in parallel without races.
+    common::par_for(particles_.size(), par_.grain_move, par_.partitioner,
+                    [this, &acc, dt, &box](std::size_t begin, std::size_t end) {
+                      for (std::size_t i = begin; i < end; ++i) {
+                        auto & p = particles_.at(i);
+                        common::update_kinematics(p.pos, p.vel, acc.at(i), dt);
+                        common::apply_rebound(p.pos, p.vel, p.radius, box);
+                      }
+                    });
   }
 
 }  // namespace aos

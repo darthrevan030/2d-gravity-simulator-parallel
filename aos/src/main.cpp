@@ -32,7 +32,7 @@ int main(int argc, char ** argv) try {
     throw std::runtime_error{"cannot open input/input.txt"};
   }
   auto particles = common::parse_input_stream(input, box);
-  aos::particle_system system{std::move(particles)};
+    aos::particle_system system{std::move(particles), par};
 
   if (!common::write_config("init_config.txt", system.particles(), box, progargs.time_step())) {
     throw std::runtime_error{"cannot write init_config.txt"};
