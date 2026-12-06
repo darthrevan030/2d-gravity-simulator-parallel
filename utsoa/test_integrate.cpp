@@ -244,3 +244,24 @@ TEST(test_integrate, run_repeats_the_step) {
     soa::run_simulation(system, settings);
     EXPECT_EQ(system.x.front(), 16.0);   // 10 + 3 steps * 2
 }
+
+// the fused move + walls pass must give exactly what move_particles followed by bounce_off_walls gives
+TEST(test_integrate, move_and_bounce_matches_move_then_bounce) {
+    soa::simulation_settings settings;   // box 100 x 50, dt = 1
+    settings.width     = 100.0;
+    settings.height    = 50.0;
+    settings.time_step = 1.0;
+    soa::particle_system fused;
+    soa::add_particle(fused, moving_particle(1.0, 25.0, -3.0, 0.0)); // ends up past the left wall
+    soa::add_particle(fused, moving_particle(50.0, 49.0, 2.0, 4.0)); // ends up past the top wall
+    soa::add_particle(fused, moving_particle(30.0, 20.0, 1.0, -1.0)); // stays inside
+    gsl::at(fused.ax, 2) = 0.5; // one particle also accelerating
+    soa::particle_system separate = fused; // identical copy
+    soa::move_and_bounce(fused, settings); // new: one pass
+    soa::move_particles(separate, settings.time_step); // old: separate passes
+    soa::bounce_off_walls(separate, settings.width, settings.height);
+    EXPECT_EQ(fused.x, separate.x); // every value exactly equal
+    EXPECT_EQ(fused.y, separate.y);
+    EXPECT_EQ(fused.vx, separate.vx);
+    EXPECT_EQ(fused.vy, separate.vy);
+}
