@@ -1,14 +1,14 @@
 #include "particle_system.hpp"
 
-#include "physics.hpp"
-
+#include <cstddef>
 #include <utility>
+#include <vector>
 
 namespace aos {
 
 particle_system::particle_system(
-    std::vector<particle> particles)
-    : particles_(std::move(particles))
+    std::vector<particle> particles, common::par_config const & par)
+    : particles_(std::move(particles)), par_(par)
 {
     process_collisions();
 }
@@ -25,22 +25,16 @@ void particle_system::simulate(
     double width,
     double height)
 {
+    common::enclosure const box{width, height};
+    std::vector<common::vec2d> accelerations;
     for (std::size_t step = 0; step < iterations; ++step)
     {
-        auto accelerations = compute_accelerations();
-
-        common::enclosure const box{width, height};
-        auto const move = [&](std::size_t begin, std::size_t end) {
-            for(std::size_t i = begin; i < end; ++i) {
-                auto & p = particles_.at(i);
-                common::update_kinematics(p.pos, p.vel, accelerations.at(i), dt);
-                common::apply_rebound(p.pos, p.vel, p.radius, box);
-            }
-        };
-        move(0, particles_.size());
-
+        accelerations.resize(particles_.size());  // shrinks after merges
+        compute_accelerations(accelerations);
+        move_particles(accelerations, dt, box);
         process_collisions();
     }
+     
 }
 
 }
