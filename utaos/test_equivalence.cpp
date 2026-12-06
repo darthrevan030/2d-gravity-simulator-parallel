@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <string>
 
+#include "par_config.hpp"
 #include "particle_system.hpp"
 #include "reference_sim.hpp"
 #include "scenarios.hpp"
@@ -51,6 +52,27 @@ namespace {
       expect_close(actual.at(i).vel.y, expected.at(i).vy);
     }
     return actual.size();
+  }
+  [[nodiscard]] std::vector<aos::particle> run_with(testutil::scenario const & s, common::par_config const & par) {
+    auto const thread_cap = common::limit_threads(par);  // at most par.threads until we return
+    aos::particle_system system{to_aos(s.bodies), par};
+    system.simulate(s.iterations, s.dt, s.width, s.height);
+    return system.particles();
+  }
+
+  // Every value of every particle exactly equal (not just close).
+  void expect_identical(std::vector<aos::particle> const & a, std::vector<aos::particle> const & b) {
+    ASSERT_EQ(a.size(), b.size());
+    for (std::size_t i = 0; i < a.size(); ++i) {
+      SCOPED_TRACE("particle " + std::to_string(i));
+      EXPECT_EQ(a.at(i).id, b.at(i).id);
+      EXPECT_EQ(a.at(i).mass, b.at(i).mass);
+      EXPECT_EQ(a.at(i).radius, b.at(i).radius);
+      EXPECT_EQ(a.at(i).pos.x, b.at(i).pos.x);
+      EXPECT_EQ(a.at(i).pos.y, b.at(i).pos.y);
+      EXPECT_EQ(a.at(i).vel.x, b.at(i).vel.x);
+      EXPECT_EQ(a.at(i).vel.y, b.at(i).vel.y);
+    }
   }
 
 }  // namespace
@@ -116,5 +138,28 @@ TEST(test_equivalence, small_and_large_time_steps) {
     auto s = testutil::make_scenario(7, 10, 500.0, 50);
     s.dt = dt;
     run_and_compare(s);
+  }
+}
+
+// the parallel code gives the same result on 1 and on 8 threads, for every
+// partitioner and for the smallest (1) and largest (n) grain size.
+TEST(test_equivalence, same_result_on_1_and_8_threads) {
+  using common::partitioner_kind;
+  std::vector<testutil::scenario> const scenarios{
+      testutil::make_scenario(3, 100, 2000.0, 100),  // roomy world: mostly gravity
+      testutil::make_scenario(5, 30, 100.0, 50),     // tiny world: many collisions
+  };
+  for (auto const & s : scenarios) {
+    std::size_t const n = s.bodies.size();
+    for (partitioner_kind const kind :
+         {partitioner_kind::simple, partitioner_kind::static_, partitioner_kind::auto_}) {
+      for (std::size_t const grain : {std::size_t{1}, n}) {
+        SCOPED_TRACE("partitioner " + std::to_string(static_cast<int>(kind)) + ", grain " +
+                     std::to_string(grain));
+        auto const one   = run_with(s, common::par_config{1, kind, grain, grain, grain});
+        auto const eight = run_with(s, common::par_config{8, kind, grain, grain, grain});
+        expect_identical(one, eight);
+      }
+    }
   }
 }
