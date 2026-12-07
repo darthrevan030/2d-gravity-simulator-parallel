@@ -52,16 +52,27 @@ namespace {
     return soa::particle_count(system);
   }
 
-}  // namespace
+  // runs one scenario with the given parallel settings and returns the particles left at the end
+  [[nodiscard]] soa::particle_system run_with(testutil::scenario const & s, common::par_config const & par) {
+    auto const thread_cap = common::limit_threads(par); // TBB uses at most par.threads threads until this function ends
+    soa::particle_system system = to_soa(s.bodies); // same starting particles every time
+    soa::resolve_collisions(system); // merge overlaps before the first step, like main() does
+    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt, par}); // run with these settings
+    return system; // the final particles
+  }
 
-// runs one scenario with the given parallel settings and returns the particles left at the end
-[[nodiscard]] soa::particle_system run_with(testutil::scenario const & s, common::par_config const & par) {
-  auto const thread_cap = common::limit_threads(par); // TBB uses at most par.threads threads until this function ends
-  soa::particle_system system = to_soa(s.bodies); // same starting particles every time
-  soa::resolve_collisions(system); // merge overlaps before the first step, like main() does
-  soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt, par}); // run with these settings
-  return system; // the final particles
-}
+  // checks that two runs ended with exactly the same particles (every value, bit for bit)
+  void expect_identical(soa::particle_system const & a, soa::particle_system const & b) {
+    EXPECT_EQ(a.id, b.id);         // same particles survived
+    EXPECT_EQ(a.mass, b.mass);     // whole vectors compared at once, exactly
+    EXPECT_EQ(a.radius, b.radius);
+    EXPECT_EQ(a.x, b.x);
+    EXPECT_EQ(a.y, b.y);
+    EXPECT_EQ(a.vx, b.vx);
+    EXPECT_EQ(a.vy, b.vy);
+  }
+
+}  // namespace
 
 TEST(test_equivalence, single_particle) {
   for (unsigned seed = 1; seed <= 10; ++seed) {
@@ -142,16 +153,10 @@ TEST(test_equivalence, same_result_on_1_and_8_threads) {
         SCOPED_TRACE("partitioner " + std::to_string(static_cast<int>(kind)) + ", grain " + std::to_string(grain)); // printed if a check fails
         common::par_config const one{1, kind, grain, grain, grain};   // 1 thread
         common::par_config const eight{8, kind, grain, grain, grain}; // 8 threads, same partitioner and grain
-        soa::particle_system const a = run_with(s, one);   // result on 1 thread
-        soa::particle_system const b = run_with(s, eight); // result on 8 threads
-        EXPECT_EQ(a.id, b.id);         // same particles survived
-        EXPECT_EQ(a.mass, b.mass);     // every value exactly equal: whole vectors compared at once
-        EXPECT_EQ(a.radius, b.radius);
-        EXPECT_EQ(a.x, b.x);
-        EXPECT_EQ(a.y, b.y);
-        EXPECT_EQ(a.vx, b.vx);
-        EXPECT_EQ(a.vy, b.vy);
+        expect_identical(run_with(s, one), run_with(s, eight)); // 1 thread vs 8 threads: must be exactly equal
       }
     }
   }
 }
+
+
