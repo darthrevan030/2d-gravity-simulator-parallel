@@ -171,3 +171,31 @@ TEST(Physics, ReboundLeftWallMovingAway) {
   EXPECT_DOUBLE_EQ(pos.getx(), 1.0);
   EXPECT_DOUBLE_EQ(vel.getx(), 2.0);
 }
+TEST(PhysicsScalar,pairforcetest){
+  auto const [fx,fy]=common::pair_force(3.0,4.0,1.0,1.0);
+  double const expected_x = common::constants::G * 0.024;
+  double const expected_y = common::constants::G * 0.032;
+  EXPECT_NEAR(fx, expected_x, 1e-12 * expected_x);
+  EXPECT_NEAR(fy, expected_y, 1e-12 * expected_y);   
+  auto const [zfx1,zfx2]=common::pair_force(0.0,0.0,1.0,1.0);
+  EXPECT_DOUBLE_EQ(zfx1,0.0);
+  EXPECT_DOUBLE_EQ(zfx2,0.0);
+}
+TEST(PhysicsScalar, kickdrifttest){
+  double pos=2.0;
+  double vel=3.0;
+  double const accel=4.0;
+  double const dt=1.0;
+  common::kick_drift(pos,vel,accel,dt);
+  EXPECT_DOUBLE_EQ(pos,9.0);
+  EXPECT_DOUBLE_EQ(vel,7.0);  
+}
+TEST(PhysicsScalar, reboundaxistest){
+  double pos=0.5;
+  double vel=-2.0;
+  double const radius=1.0;
+  double const limit=10.0;
+  common::rebound_axis(pos,vel,radius,limit);
+  EXPECT_DOUBLE_EQ(pos,1.0);
+  EXPECT_DOUBLE_EQ(vel,2.0);
+}
