@@ -8,27 +8,64 @@
 #include "enclosure.hpp"
 #include <cmath>
 namespace common {
+struct force_2d{
+  double fx;
+  double fy;
+};
+[[nodiscard]] inline force_2d pair_force(double dx, double dy, double m1,  double m2) noexcept{
+  double const dist_sq=(dx*dx)+(dy*dy);
+  double const ep_sq=common::constants::EPSILON*common::constants::EPSILON;
+  bool const safe=(dist_sq>=ep_sq);
+  double const safe_dist= safe ? dist_sq : 1.0;
+  double const onebydist=1.0 / (safe_dist * std::sqrt(safe_dist));
+double const scalar = safe ? (common::constants::G * (m1 * m2) * onebydist) : 0.0;
+  return force_2d{dx * scalar, dy * scalar};
+
+
+
+
+}
+inline void kick_drift(double & pos, double & vel, double accel, double dt) noexcept{
+  vel+=accel*dt;
+  pos+=vel*dt;
+}
+inline void rebound_axis(double &pos, double &vel, double radius ,double limit) noexcept{
+  if (pos-radius<=0.0){
+    pos=radius;
+  
+  if (vel<0.0){
+    vel=vel*(-1);}
+}
+  if (pos+radius>=limit){
+    pos=limit-radius;
+    if (vel>0.0){
+    
+    vel=vel*(-1);}
+  }
+}
+
+
+
 
 
 [[nodiscard]] inline vec2d compute_force(point const & p1, double m1, point const & p2, double m2) {
-  vec2d const difvec=p2-p1;
-  double const dist_sq = difvec.getx()*difvec.getx() + difvec.gety()*difvec.gety();
-  if (dist_sq<common::constants::EPSILON*common::constants::EPSILON){
-    return vec2d{0,0};}
-
-  double const vec3norm=dist_sq*(std::sqrt(dist_sq));
-
-  double const scalar1=common::constants::G*(1/vec3norm)*m1*m2;
-
-  return difvec*scalar1;
+  auto const force= pair_force(p2.getx()-p1.getx(),p2.gety()-p1.gety(),m1,m2);
+  return {force.fx, force.fy};
 }
 inline void update_kinematics(point & pos, vec2d & vel, vec2d const & accel, double dt) {
-  vel.setx(vel.getx()+accel.getx()*dt);
-  vel.sety(vel.gety()+accel.gety()*dt);
-  pos.setx(pos.getx()+vel.getx()*dt);
-  pos.sety(pos.gety()+vel.gety()*dt);
+  double x= pos.getx();
+  double y=pos.gety();
+  double velx=vel.getx();
+  double vely=vel.gety();
+  kick_drift(x,velx,accel.getx(),dt);
+  kick_drift(y,vely,accel.gety(),dt);
+  pos.setx(x);
+  pos.sety(y);
+  vel.setx(velx);
+  vel.sety(vely);
 
 }
+
 
 /**
  * @brief Applies wall collision rebounds (left, right, bottom, top boundaries).
@@ -37,34 +74,20 @@ inline void update_kinematics(point & pos, vec2d & vel, vec2d const & accel, dou
  */
 inline void apply_rebound(point & pos, vec2d & vel, double radius, enclosure box) {
 
-  if ((pos.getx()-radius)<=0.0){
-    pos.setx(0.0+radius);
-    if (vel.getx()<0.0){
+double x = pos.getx();
+  double y = pos.gety();
+  double vx = vel.getx();
+  double vy = vel.gety();
 
-      vel.setx(-1*vel.getx());}
+  rebound_axis(x, vx, radius, box.width);
+  rebound_axis(y, vy, radius, box.height);
 
-}
-if ((pos.getx()+radius)>=box.width){
-    pos.setx(box.width-radius);
-    if (vel.getx()>0.0){
-    
-      vel.setx(-1*vel.getx());
+  pos.setx(x);
+  pos.sety(y);
+  vel.setx(vx);
+  vel.sety(vy);}
 
-}}
-if ((pos.gety()+radius)>=box.height){
-    pos.sety(box.height-radius);
-    if (vel.gety()>0){
 
-    vel.sety(-1*vel.gety());
-    }
-}
-if ((pos.gety()-radius)<=0.0){
-    pos.sety(0.0+radius);
-    if (vel.gety()<0){
-
-    vel.sety(-1*vel.gety());
-    }
-}}
 
 }
 #endif
