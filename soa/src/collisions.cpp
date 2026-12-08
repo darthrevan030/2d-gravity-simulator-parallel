@@ -3,6 +3,7 @@
 #include "collision_rules.hpp"
 #include "par_config.hpp"
 #include "point.hpp"
+#include "profile.hpp" // common::profile::scoped_timer: per-phase times, only with -DPARGRAV_PROFILE
 
 #include <gsl/gsl> // gsl::at, gsl::index
 #include <cstddef>
@@ -69,17 +70,17 @@ namespace soa{
 
     bool particles_collide(particle_system const & system, gsl::index i, gsl::index j) {
         // shared rule: overlap if distance squared < (r_i + r_j) squared; exactly touching no collision
-        return common::overlap(gsl::at(system.x, i) - gsl::at(system.x, j), gsl::at(system.y, i) - gsl::at(system.y, j), gsl::at(system.radius, i), gsl::at(system.radius, j));
+        return common::overlaps(gsl::at(system.x, i) - gsl::at(system.x, j), gsl::at(system.y, i) - gsl::at(system.y, j), gsl::at(system.radius, i), gsl::at(system.radius, j));
     }
 
     bool first_absorbs_second(particle_system const & system, gsl::index i, gsl::index j){
         // shared rule: greater mass wins, then greater radius, then smaller id
-        return common::first_absorbs_second_c(gsl::at(system.mass, i), gsl::at(system.radius, i), gsl::at(system.id, i), gsl::at(system.mass, j), gsl::at(system.radius, j), gsl::at(system.id, j));
+        return common::first_absorbs_second(gsl::at(system.mass, i), gsl::at(system.radius, i), gsl::at(system.id, i), gsl::at(system.mass, j), gsl::at(system.radius, j), gsl::at(system.id, j));
     }
 
     void absorb(particle_system & system, gsl::index absorber, gsl::index absorbed) { 
         // shared rule: absorber gets the absorbed mass and velocity added; radius and position stay the absorber's own
-        common::merge_into_c(gsl::at(system.mass, absorber), gsl::at(system.vx, absorber), gsl::at(system.vy, absorber), gsl::at(system.mass, absorbed), gsl::at(system.vx, absorbed), gsl::at(system.vy, absorbed));
+        common::merge_into(gsl::at(system.mass, absorber), gsl::at(system.vx, absorber), gsl::at(system.vy, absorber), gsl::at(system.mass, absorbed), gsl::at(system.vx, absorbed), gsl::at(system.vy, absorbed));
     }
 
     void remove_absorbed(particle_system & system) {
@@ -98,16 +99,22 @@ namespace soa{
         if (particle_count(system) < 2) { return; } // nothing can collide
         // 1. find: every overlapping pair (i < j), sorted by (i, j), with the shared search (same as AOS)
         // nothing moves during the pass, so a grid built once stays valid for all of it
-        auto const points = centres(system);
-        bool any_merged = false;
-        for (auto const & [i, j] : common::find_overlapping_pairs(points, system.radius, par)) { // 2. apply, in (i, j) order
-            auto const a = gsl::narrow_cast<gsl::index>(i);
-            auto const b = gsl::narrow_cast<gsl::index>(j);
-            if (not is_alive(system, a) or not is_alive(system, b)) { continue; } // one already absorbed: skip
-            merge_pair(system, a, b);
-            any_merged = true;
+        auto const points = [&system] {
+            common::profile::scoped_timer const timer{common::profile::phase::grid}; // copying the centres counts as grid time
+            return centres(system);
+        }();
+        auto const pairs = common::find_overlapping_pairs(points, system.radius, par);
+        if (pairs.empty()) { return; } // most steps: nothing overlaps
+        { // 2. apply, in (i, j) order; the first pair always merges, so there is always something to remove after
+            common::profile::scoped_timer const timer{common::profile::phase::merge};
+            for (auto const & [i, j] : pairs) {
+                auto const a = gsl::narrow_cast<gsl::index>(i);
+                auto const b = gsl::narrow_cast<gsl::index>(j);
+                if (not is_alive(system, a) or not is_alive(system, b)) { continue; } // one already absorbed: skip
+                merge_pair(system, a, b);
+            }
         }
-        if (any_merged) { 
-            remove_absorbed(system); } // only do the removal pass if something merged
+        common::profile::scoped_timer const timer{common::profile::phase::compaction};
+        remove_absorbed(system);
     }
 }

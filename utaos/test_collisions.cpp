@@ -41,7 +41,8 @@ TEST(test_collisions, equal_mass_larger_radius_absorbs) {
 }
 
 TEST(test_collisions, equal_mass_and_radius_lower_index_absorbs) {
-  auto const system = build({make_particle(10.0, 1.0, {50.0, 50.0}), make_particle(10.0, 1.0, {51.0, 50.0})});
+  auto const system = build({with_id(make_particle(10.0, 1.0, {50.0, 50.0}), 0),
+                             with_id(make_particle(10.0, 1.0, {51.0, 50.0}), 1)});
   auto const & ps = system.particles();
   ASSERT_EQ(ps.size(), 1U);
   EXPECT_DOUBLE_EQ(ps.at(0).mass, 20.0);
@@ -113,7 +114,8 @@ TEST(test_collisions, everything_collapses_to_one) {
 
 TEST(test_collisions, particles_merge_after_moving_into_each_other) {
   aos::particle_system system{
-      {make_particle(1.0, 1.0, {50.0, 50.0}, {1.0, 0.0}), make_particle(1.0, 1.0, {53.0, 50.0}, {-1.0, 0.0})}};
+      {with_id(make_particle(1.0, 1.0, {50.0, 50.0}, {1.0, 0.0}), 0),
+       with_id(make_particle(1.0, 1.0, {53.0, 50.0}, {-1.0, 0.0}), 1)}};
   ASSERT_EQ(system.particles().size(), 2U);
   system.simulate(1, 1.0, 100.0, 100.0);  // they end up 1 apart, radii sum is 2
   auto const & ps = system.particles();
