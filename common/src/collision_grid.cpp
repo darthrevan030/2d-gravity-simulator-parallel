@@ -33,7 +33,7 @@ namespace common {
 
   }  // namespace
 
-  void collision_grid::rebuild(std::span<point const> centres, double max_radius) {
+  collision_grid::collision_grid(std::span<point const> centres, double max_radius) {
     if (centres.empty()) { return; }
     auto const [left, right] = std::ranges::minmax(centres, {}, &point::x);
     auto const [bottom, top] = std::ranges::minmax(centres, {}, &point::y);
@@ -55,8 +55,7 @@ namespace common {
     start_.assign(cols_ * rows_ + 1, 0);
     for (std::size_t const cell : cell_of_) { ++start_.at(cell + 1); }
     std::partial_sum(start_.begin(), start_.end(), start_.begin());
-    next_.assign(start_.begin(), std::prev(start_.end()));
-    auto & next = next_;
+    std::vector<std::size_t> next(start_.begin(), std::prev(start_.end()));
     members_.resize(centres.size());
     for (std::size_t k = 0; k < cell_of_.size(); ++k) {
       std::size_t & slot = next.at(cell_of_.at(k));
@@ -91,17 +90,15 @@ namespace common {
     std::size_t const n = std::min(centres.size(), radii.size());
     if (n < 2) { return {}; }
 
-    static collision_grid grid;
-    {
+    collision_grid const grid = [centres, radii, n] {
       profile::scoped_timer const timer{profile::phase::grid};
-      grid.rebuild(centres.first(n), *std::ranges::max_element(radii.first(n)));
-    }
+      return collision_grid{centres.first(n), *std::ranges::max_element(radii.first(n))};
+    }();
 
     profile::scoped_timer const timer{profile::phase::detection};
     // Positions and radii do not change during the search, so every i can be checked at the same
     // time. Each thread keeps its own neighbour scratch and pair list; nothing is shared.
-    static tbb::enumerable_thread_specific<pair_scratch> scratch;
-    for (auto & local : scratch) { local.pairs.clear(); }
+    tbb::enumerable_thread_specific<pair_scratch> scratch;
     par_for(n, par.grain_collide, par.partitioner,
             [&scratch, &grid, centres, radii](std::size_t begin, std::size_t end) {
               auto & local = scratch.local();
