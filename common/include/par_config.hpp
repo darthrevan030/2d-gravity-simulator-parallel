@@ -17,13 +17,15 @@ namespace common {
 enum class partitioner_kind { simple, static_, auto_ };
 
 /// Parallel tuning knobs shared by both layouts. A thread count of 0 means the TBB default.
-/// All grain sizes must be at least 1.
+/// All grain sizes must be at least 1. A gravity row is O(n) work, so its grain stays at 1; a move
+/// or collision-detection row is a few nanoseconds, so smaller chunks than 256 cost more to
+/// schedule than they save (measured on 1K and 10K particles: 1K gets faster, 10K is unchanged).
 struct par_config {
   std::size_t threads = 0;
   partitioner_kind partitioner = partitioner_kind::auto_;
   std::size_t grain_force = 1;
-  std::size_t grain_move = 1;
-  std::size_t grain_collide = 1;
+  std::size_t grain_move = 256;
+  std::size_t grain_collide = 256;
 };
 
 /// Returns the value of an environment variable, or nothing when it is not set.
