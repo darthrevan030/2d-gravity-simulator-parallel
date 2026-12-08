@@ -17,9 +17,7 @@ namespace common {
   // lies in the same cell or in neighbouring ones.
   class collision_grid {
   public:
-    collision_grid() = default;
-    collision_grid(std::span<point const> centres, double max_radius) { rebuild(centres, max_radius); }
-    void rebuild(std::span<point const> centres, double max_radius);
+    collision_grid(std::span<point const> centres, double max_radius);
 
     // Writes into `out` every particle j > i in i's cell or the 8 around it, in ascending order.
     // This includes every later particle that can overlap i (and some that don't).
@@ -37,7 +35,6 @@ namespace common {
         start_;  // cell c holds members_[start_[c]] .. members_[start_[c + 1] - 1]
     std::vector<std::size_t> members_;  // particle indices sorted by cell, ascending inside a cell
     std::vector<std::size_t> cell_of_;  // cell of each particle
-    std::vector<std::size_t> next_;
   };
 
   [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> find_overlapping_pairs(
