@@ -27,12 +27,12 @@ namespace soa {
 
         // one particle's whole update for a step: move in x and y, then bounce off the walls in x and y
         // touches only particle i, so different particles can later run on different threads
-        void move_and_bounce_particle(particle_system & system, gsl::index i, simulation_settings const & settings) {
+        void move_and_bounce_particle(particle_system & system, gsl::index i, common::run_settings const & run) {
             double const rad = gsl::at(system.radius, i);  // radius, read once
-            common::kick_drift(gsl::at(system.x, i), gsl::at(system.vx, i), gsl::at(system.ax, i), settings.time_step);
-            common::kick_drift(gsl::at(system.y, i), gsl::at(system.vy, i), gsl::at(system.ay, i), settings.time_step);
-            common::rebound_axis(gsl::at(system.x, i), gsl::at(system.vx, i), rad, settings.width);   // left and right walls
-            common::rebound_axis(gsl::at(system.y, i), gsl::at(system.vy, i), rad, settings.height);  // bottom and top walls
+            common::kick_drift(gsl::at(system.x, i), gsl::at(system.vx, i), gsl::at(system.ax, i), run.dt);
+            common::kick_drift(gsl::at(system.y, i), gsl::at(system.vy, i), gsl::at(system.ay, i), run.dt);
+            common::rebound_axis(gsl::at(system.x, i), gsl::at(system.vx, i), rad, run.box.width);   // left and right walls
+            common::rebound_axis(gsl::at(system.y, i), gsl::at(system.vy, i), rad, run.box.height);  // bottom and top walls
         }
 
         // gravity froce on one particle from a block of other particles
@@ -83,11 +83,11 @@ namespace soa {
         move_one_axis(system.y, system.vy, system.ay, time_step); // y direction: y, vy, ay
     }
 
-    void move_and_bounce(particle_system & system, simulation_settings const & settings){
+    void move_and_bounce(particle_system & system, common::run_settings const & run){
         common::profile::scoped_timer const timer{common::profile::phase::move}; // adds this pass's time to "move" (does nothing in normal builds)
-        common::par_for(particle_count(system), settings.par.grain_move, settings.par.partitioner, [&system, &settings](std::size_t begin, std::size_t end) { //split particles 0..n-1 into chunks, one per task. runs on one thread for its own chunk [begin, end)
+        common::par_for(particle_count(system), run.par.grain_move, run.par.partitioner, [&system, &run](std::size_t begin, std::size_t end) { //split particles 0..n-1 into chunks, one per task. runs on one thread for its own chunk [begin, end)
             for (std::size_t i = begin; i != end; ++i) { // every particle in this chunk
-                move_and_bounce_particle(system, gsl::narrow_cast<gsl::index>(i), settings); // writes only particle i, so threads never clash
+                move_and_bounce_particle(system, gsl::narrow_cast<gsl::index>(i), run); // writes only particle i, so threads never clash
             }
       });
     }
@@ -99,18 +99,6 @@ namespace soa {
                 row_acceleration(system, gsl::narrow_cast<gsl::index>(i)); // reads everyone, writes only ax[i]/ay[i]: no race
             }
         });
-    }
-
-    void simulate_step(particle_system & system, simulation_settings const & settings) {
-        compute_accelerations(system, settings.par); // 1. gravity: every particle's acceleration, using the run's parallel settings
-        move_and_bounce(system, settings); // 2-3. v= v + a*dt, p = p + v*dt, then walls, one pass per particle
-        resolve_collisions(system, settings.par); // 4. merge overlapping particles (shared overlap search, grain_collide)
-    }
-
-    void run_simulation(particle_system & system, simulation_settings const & settings) {
-        for (std::size_t step = 0; step < settings.iterations; ++step) { // repeat `iterations` times
-            simulate_step(system, settings);
-        }
     }
 
 } // soa namespace

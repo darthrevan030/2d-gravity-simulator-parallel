@@ -1,4 +1,5 @@
 #include "particle_system.hpp"
+#include "simulation.hpp" // common::run_settings, run_step, run_steps: the step order shared with AOS
 #include <gtest/gtest.h>
 #include <gsl/gsl> // gsl::at
 
@@ -218,48 +219,45 @@ TEST(test_integrate, gravity_is_recomputed_not_added_up) {
 }
 
 
-// --- simulate_step and run_simulation testing --
+// --- the shared step (common::run_step / run_steps) on SOA --
 
 TEST(test_integrate, step_does_gravity_then_movement) {
-    soa::simulation_settings settings;   // box 100 x 100, dt = 1
-    settings.width     = 100.0;
-    settings.height    = 100.0;
-    settings.time_step = 1.0;
+    common::run_settings run;   // box 100 x 100, dt = 1
+    run.box = {100.0, 100.0};
+    run.dt  = 1.0;
     soa::particle_system system;
     soa::add_particle(system, resting_particle(1e10, 10.0, 10.0)); // same pair as the gravity test
     soa::add_particle(system, resting_particle(1e10, 13.0, 14.0));
-    soa::simulate_step(system, settings);
+    common::run_step(system, run); // the shared step, calling SOA's phases
     EXPECT_NEAR(system.vx.front(), 0.0160176, tolerance);        // v = 0 + a * 1 (gravity happened)
     EXPECT_NEAR(system.x.front(), 10.0 + 0.0160176, tolerance);  // moved with the NEW velocity
 }
 
 TEST(test_integrate, run_repeats_the_step) {
-    soa::simulation_settings settings;
-    settings.iterations = 3;             // three steps
-    settings.width      = 100.0;
-    settings.height     = 100.0;
-    settings.time_step  = 1.0;
+    common::run_settings run;
+    run.iterations = 3;             // three steps
+    run.box        = {100.0, 100.0};
+    run.dt         = 1.0;
     soa::particle_system system;
     soa::add_particle(system, moving_particle(10.0, 25.0, 2.0, 0.0)); // alone: no gravity, far from walls
-    soa::run_simulation(system, settings);
+    common::run_steps(system, run); // the shared step loop
     EXPECT_EQ(system.x.front(), 16.0);   // 10 + 3 steps * 2
 }
 
 // the fused move + walls pass must give exactly what move_particles followed by bounce_off_walls gives
 TEST(test_integrate, move_and_bounce_matches_move_then_bounce) {
-    soa::simulation_settings settings;   // box 100 x 50, dt = 1
-    settings.width     = 100.0;
-    settings.height    = 50.0;
-    settings.time_step = 1.0;
+    common::run_settings run;   // box 100 x 50, dt = 1
+    run.box = {100.0, 50.0};
+    run.dt  = 1.0;
     soa::particle_system fused;
     soa::add_particle(fused, moving_particle(1.0, 25.0, -3.0, 0.0)); // ends up past the left wall
     soa::add_particle(fused, moving_particle(50.0, 49.0, 2.0, 4.0)); // ends up past the top wall
     soa::add_particle(fused, moving_particle(30.0, 20.0, 1.0, -1.0)); // stays inside
     gsl::at(fused.ax, 2) = 0.5; // one particle also accelerating
     soa::particle_system separate = fused; // identical copy
-    soa::move_and_bounce(fused, settings); // new: one pass
-    soa::move_particles(separate, settings.time_step); // old: separate passes
-    soa::bounce_off_walls(separate, settings.width, settings.height);
+    soa::move_and_bounce(fused, run); // new: one pass
+    soa::move_particles(separate, run.dt); // old: separate passes
+    soa::bounce_off_walls(separate, run.box.width, run.box.height);
     EXPECT_EQ(fused.x, separate.x); // every value exactly equal
     EXPECT_EQ(fused.y, separate.y);
     EXPECT_EQ(fused.vx, separate.vx);

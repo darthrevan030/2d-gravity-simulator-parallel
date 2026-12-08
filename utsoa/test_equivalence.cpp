@@ -10,6 +10,7 @@
 #include "par_config.hpp" // common::par_config, partitioner_kind, limit_threads (cap the number of threads)
 #include "reference_sim.hpp"
 #include "scenarios.hpp"
+#include "simulation.hpp" // common::run_settings, run_steps: the step loop shared with AOS
 
 namespace {
 
@@ -37,7 +38,7 @@ namespace {
     auto const thread_cap = common::limit_threads(par); // TBB uses at most par.threads threads until this function ends
     soa::particle_system system = to_soa(s.bodies);
     soa::resolve_collisions(system, par);  // main() merges initial overlaps once before the first step
-    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt, par});
+    common::run_steps(system, common::run_settings{s.iterations, s.dt, {s.width, s.height}, par});
 
     EXPECT_EQ(soa::particle_count(system), expected.size());
     if (soa::particle_count(system) != expected.size()) { return soa::particle_count(system); }
@@ -59,7 +60,7 @@ namespace {
     auto const thread_cap = common::limit_threads(par); // TBB uses at most par.threads threads until this function ends
     soa::particle_system system = to_soa(s.bodies); // same starting particles every time
     soa::resolve_collisions(system); // merge overlaps before the first step, like main() does
-    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt, par}); // run with these settings
+    common::run_steps(system, common::run_settings{s.iterations, s.dt, {s.width, s.height}, par}); // run with these settings (shared step loop)
     return system; // the final particles
   }
 
