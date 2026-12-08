@@ -5,6 +5,7 @@ set(COMMON_SRC_FILES
   "${CMAKE_SOURCE_DIR}/common/src/collision_grid.cpp"
   "${CMAKE_SOURCE_DIR}/common/src/par_config.cpp"
   "${CMAKE_SOURCE_DIR}/common/src/profile.cpp"
+  "${CMAKE_SOURCE_DIR}/common/src/simulation.cpp"
 )
 
 set(CURRENT_DIR_SRC_FILES 
@@ -18,6 +19,7 @@ set(CURRENT_DIR_SRC_FILES
   "${CMAKE_CURRENT_SOURCE_DIR}/test_collision_grid.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/test_par_config.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/test_profile.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/test_simulation.cpp"
 )
 
 add_unit_test_target(

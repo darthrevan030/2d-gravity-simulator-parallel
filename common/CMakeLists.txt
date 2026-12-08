@@ -6,9 +6,11 @@ target_sources(common PRIVATE
     src/collision_grid.cpp
     src/par_config.cpp
     src/profile.cpp
+    src/simulation.cpp
     include/point.hpp
     include/par_config.hpp
     include/profile.hpp
+    include/simulation.hpp
 )
 
 target_include_directories(common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
