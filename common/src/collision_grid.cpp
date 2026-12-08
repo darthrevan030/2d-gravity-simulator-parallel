@@ -91,7 +91,8 @@ namespace common {
     for (std::size_t i = 0; i < n; ++i) {
       grid.later_neighbours(i, neighbours);
       for (std::size_t const j : neighbours) {
-        if (checkcollision(centres[i], radii[i], centres[j], radii[j])) {
+        if (checkcollision(gsl::at(centres, i), gsl::at(radii, i), gsl::at(centres, j),
+                      gsl::at(radii, j))) { {
           pairs.emplace_back(i, j);
         }
       }
