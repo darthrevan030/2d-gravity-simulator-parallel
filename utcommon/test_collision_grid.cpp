@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <oneapi/tbb/global_control.h>
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -46,7 +49,7 @@ namespace {
     for (std::size_t j = i + 1; j < centres.size(); ++j) {
       auto const cj = centres.subspan(j, 1).front();
       double const rj = radii.subspan(j, 1).front();
-      if (common::checkcollision(ci, ri, cj, rj)) {
+      if (common::overlaps(ci.x - cj.x, ci.y - cj.y, ri, rj)) {
         expected.emplace_back(i, j);
       }
     }
@@ -121,13 +124,17 @@ TEST(FindOverlappingPairs, EmptyAndSingleParticleReturnEmpty) {
   EXPECT_TRUE(common::find_overlapping_pairs(one_centre, one_radius, par).empty());
 }
 
-TEST(FindOverlappingPairs, MatchesBruteForceOnSeededSets) {
-  common::par_config const par{};
-  constexpr int num_seeds = 50;
-  constexpr double two_pi = 6.28318530717958647692;
-  std::size_t total_pairs_checked = 0;
+namespace {
 
-  for (int seed = 1; seed <= num_seeds; ++seed) {
+  struct seeded_set {
+    std::vector<common::point> centres;
+    std::vector<double> radii;
+  };
+
+  // n = 2..500 random circles in a small, medium or large box (so clustered or spread out), with
+  // several pairs placed just inside and just outside touching distance
+  [[nodiscard]] seeded_set make_seeded_set(int seed) {
+    constexpr double two_pi = 6.28318530717958647692;
     std::mt19937_64 rng(static_cast<std::uint64_t>(seed) * 104729ULL);
     std::uniform_int_distribution<std::size_t> n_dist(2, 500);
     std::size_t const n = n_dist(rng);
@@ -142,34 +149,62 @@ TEST(FindOverlappingPairs, MatchesBruteForceOnSeededSets) {
     std::uniform_real_distribution<double> pos_dist(-half_box, half_box);
     std::uniform_real_distribution<double> rad_dist(0.05, 1.5);
 
-    std::vector<common::point> centres(n);
-    std::vector<double> radii(n);
+    seeded_set set{std::vector<common::point>(n), std::vector<double>(n)};
     for (std::size_t i = 0; i < n; ++i) {
-      centres.at(i) = common::point{.x = pos_dist(rng), .y = pos_dist(rng)};
-      radii.at(i) = rad_dist(rng);
+      set.centres.at(i) = common::point{.x = pos_dist(rng), .y = pos_dist(rng)};
+      set.radii.at(i)   = rad_dist(rng);
     }
 
-    // Place several pairs just inside and just outside r_i + r_j (touching boundary)
     std::uniform_real_distribution<double> angle_dist(0.0, two_pi);
     std::size_t const touch_count = std::min<std::size_t>(n / 2, 12);
     for (std::size_t k = 0; k + 1 < 2 * touch_count; k += 2) {
       double const theta = angle_dist(rng);
       double const delta = (k % 4 == 0) ? -1e-9 : 1e-9;
-      double const dist = radii.at(k) + radii.at(k + 1) + delta;
-      centres.at(k + 1).x = centres.at(k).x + dist * std::cos(theta);
-      centres.at(k + 1).y = centres.at(k).y + dist * std::sin(theta);
+      double const dist  = set.radii.at(k) + set.radii.at(k + 1) + delta;
+      set.centres.at(k + 1).x = set.centres.at(k).x + dist * std::cos(theta);
+      set.centres.at(k + 1).y = set.centres.at(k).y + dist * std::sin(theta);
     }
-
-    auto actual = common::find_overlapping_pairs(centres, radii, par);
-    auto expected = brute_force_pairs(centres, radii);
-
-    std::ranges::sort(actual);
-    std::ranges::sort(expected);
-
-    total_pairs_checked += expected.size();
-    EXPECT_EQ(actual, expected) << "Mismatch on seed=" << seed << " (n=" << n << ")";
+    return set;
   }
 
-  EXPECT_GT(total_pairs_checked, 0U);
+  constexpr int num_seeds = 50;
+
+  // The pairs come back already sorted by (i, j), so they are compared as returned
+  void expect_brute_force_on_seeded_sets(common::par_config const & par) {
+    std::size_t total_pairs_checked = 0;
+    for (int seed = 1; seed <= num_seeds; ++seed) {
+      auto const set      = make_seeded_set(seed);
+      auto const actual   = common::find_overlapping_pairs(set.centres, set.radii, par);
+      auto const expected = brute_force_pairs(set.centres, set.radii);
+      total_pairs_checked += expected.size();
+      EXPECT_EQ(actual, expected) << "Mismatch on seed=" << seed << " (n=" << set.centres.size()
+                                  << ")";
+    }
+    EXPECT_GT(total_pairs_checked, 0U);
+  }
+
+  constexpr std::array all_kinds{common::partitioner_kind::simple,
+                                 common::partitioner_kind::static_,
+                                 common::partitioner_kind::auto_};
+
+}  // namespace
+
+TEST(FindOverlappingPairs, MatchesBruteForceOnSeededSets) {
+  expect_brute_force_on_seeded_sets(common::par_config{});
 }
 
+TEST(FindOverlappingPairs, MatchesBruteForceForEveryPartitionerOnOneAndEightThreads) {
+  for (std::size_t const threads : {std::size_t{1}, std::size_t{8}}) {
+    tbb::global_control const limit{tbb::global_control::max_allowed_parallelism, threads};
+    for (auto const kind : all_kinds) {
+      for (std::size_t const grain : {std::size_t{1}, std::size_t{500}}) {
+        SCOPED_TRACE(testing::Message() << threads << " threads, partitioner "
+                                        << static_cast<int>(kind) << ", grain " << grain);
+        common::par_config par{};
+        par.partitioner   = kind;
+        par.grain_collide = grain;
+        expect_brute_force_on_seeded_sets(par);
+      }
+    }
+  }
+}
