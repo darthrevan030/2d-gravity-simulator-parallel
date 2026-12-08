@@ -48,13 +48,6 @@ namespace soa {
     // par: grain_collide/partitioner for the overlap search; defaults if left out
     void resolve_collisions(particle_system & system, common::par_config const & par = common::par_config{}); 
     
-    // motion: for every particle: if it touches or crosses a wall, put it back on that wall and make its velocity point
-    // into the box (rebound effect)
-    void bounce_off_walls(particle_system & system, double width, double height);
-
-    // for every particle: new velocity v=v+a*dt; new position p=p+v*dt
-    void move_particles(particle_system & system, double time_step);
-
     // one pass over the particle: each moves (velocity, then position) and then bounce off the walls
     // run: dt, the box and grain_move/partitioner (common::run_settings, the same settings AOS gets)
     void move_and_bounce(particle_system & system, common::run_settings const & run);

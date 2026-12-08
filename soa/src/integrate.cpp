@@ -5,25 +5,10 @@
 #include <gsl/gsl>
 #include <cstddef>
 #include <iterator>
-#include <ranges>  // std::views::zip get several vectors side by side
 #include <vector> // std::vector
 
 namespace soa { 
     namespace { // helper used in this file (ai rec)
-
-        // wall rebound along one axis for every particle (kept for the bounce_off_walls tests)
-        void bounce_one_axis(std::vector<double> & position, std::vector<double> & velocity, std::vector<double> const & radius, double limit){
-            for (auto && [pos, vel, rad] : std::views::zip(position, velocity, radius)){ // one particle at a time
-                common::rebound_axis(pos, vel, rad, limit); // shared wall rule: put it on the wall, flip velocity only if moving toward it
-            }
-        }
-
-        // velocity then position along one axis for every particle (kept for the move_particles tests)
-        void move_one_axis(std::vector<double> & position, std::vector<double> & velocity, std::vector<double> const & acceleration, double time_step) {
-            for (auto && [pos, vel, acc] : std::views::zip(position, velocity, acceleration)) { // one particle at a time
-                common::kick_drift(pos, vel, acc, time_step);
-            }
-        }
 
         // one particle's whole update for a step: move in x and y, then bounce off the walls in x and y
         // touches only particle i, so different particles can later run on different threads
@@ -72,16 +57,6 @@ namespace soa {
             gsl::at(system.ay, i) = (before.fy + after.fy) / mi;
         }
     } // namespace
-
-    void bounce_off_walls(particle_system & system, double width, double height) {
-        bounce_one_axis(system.x, system.vx, system.radius, width); // left and right walls: x positions, x velocities
-        bounce_one_axis(system.y, system.vy, system.radius, height); // bottom and top walls: y positions, y velocities
-    }
-
-    void move_particles(particle_system & system, double time_step){
-        move_one_axis(system.x, system.vx, system.ax, time_step); // x direction: x, vx, ax
-        move_one_axis(system.y, system.vy, system.ay, time_step); // y direction: y, vy, ay
-    }
 
     void move_and_bounce(particle_system & system, common::run_settings const & run){
         common::profile::scoped_timer const timer{common::profile::phase::move}; // adds this pass's time to "move" (does nothing in normal builds)

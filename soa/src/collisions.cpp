@@ -6,6 +6,7 @@
 #include "profile.hpp" // common::profile::scoped_timer: per-phase times, only with -DPARGRAV_PROFILE
 
 #include <gsl/gsl> // gsl::at, gsl::index
+#include <algorithm> // std::ranges::find_if
 #include <cstddef>
 #include <iterator>
 #include <ranges> // std::views::zip
@@ -15,30 +16,20 @@ namespace soa{
 
     namespace { // helpers only used in this file
 
-        // copies every value of particle `from` into position `to` (all 9 vectors, so particle k stays lined up)
-        void copy_particle(particle_system & system, gsl::index from, gsl::index to) {
-            gsl::at(system.id, to) = gsl::at(system.id, from);
-            gsl::at(system.mass, to) = gsl::at(system.mass, from);
-            gsl::at(system.radius, to) = gsl::at(system.radius, from);
-            gsl::at(system.x, to) = gsl::at(system.x, from);
-            gsl::at(system.y, to) = gsl::at(system.y, from);
-            gsl::at(system.vx, to) = gsl::at(system.vx, from);
-            gsl::at(system.vy, to) = gsl::at(system.vy, from);
-            gsl::at(system.ax, to) = gsl::at(system.ax, from);
-            gsl::at(system.ay, to) = gsl::at(system.ay, from);
-        }
-
-        // cuts every vector down to `count` particles (drops the leftovers at the end)
-        void shrink_to(particle_system & system, std::size_t count) {
-            system.id.resize(count);
-            system.mass.resize(count);
-            system.radius.resize(count);
-            system.x.resize(count);
-            system.y.resize(count);
-            system.vx.resize(count);
-            system.vy.resize(count);
-            system.ax.resize(count);
-            system.ay.resize(count);
+        // keeps the values of the particles that are still alive, in order, starting at position `first`
+        // (everything before it is already in place); one vector at a time, so each is read and written in one pass
+        // `mass` must be compacted last: the other vectors read it to know who survived
+        template <class T>
+        void keep_survivors(std::vector<T> & values, std::vector<double> const & mass, std::ptrdiff_t first) {
+            auto out = values.begin() + first; // where the next survivor goes
+            auto alive = mass.cbegin() + first; // mass of the particle being looked at
+            for (auto in = out; in != values.end(); ++in, ++alive) {
+                if (not common::is_absorbed(*alive)) { // absorbed particles have mass 0 (shared rule)
+                    *out = *in;
+                    ++out;
+                }
+            }
+            values.erase(out, values.end()); // drop everything after the last survivor
         }
 
         // every particle's centre, for the shared overlap search
@@ -64,15 +55,17 @@ namespace soa{
     } // namespace
 
     void remove_absorbed(particle_system & system) {
-        gsl::index kept = 0; // how many survivors so far = where the next one goes
-        gsl::index const n = std::ssize(system.mass);
-        for (gsl::index k = 0; k < n; ++k) { // every position, in order
-            if (not common::is_absorbed(gsl::at(system.mass, k))) { // absorbed particles have mass 0 (shared rule)
-                copy_particle(system, k, kept); // slide the survivor down to the next free spot
-                ++kept;
-            }
-        }
-        shrink_to(system, static_cast<std::size_t>(kept)); // drop everything after the last survivor
+        // everything before the first absorbed particle already sits in the right place, so start there
+        std::ptrdiff_t const first = std::distance(system.mass.begin(), std::ranges::find_if(system.mass, common::is_absorbed));
+        keep_survivors(system.id, system.mass, first);
+        keep_survivors(system.radius, system.mass, first);
+        keep_survivors(system.x, system.mass, first);
+        keep_survivors(system.y, system.mass, first);
+        keep_survivors(system.vx, system.mass, first);
+        keep_survivors(system.vy, system.mass, first);
+        keep_survivors(system.ax, system.mass, first);
+        keep_survivors(system.ay, system.mass, first);
+        keep_survivors(system.mass, system.mass, first); // last: the ones above needed the old masses
     }
 
     void resolve_collisions(particle_system & system, common::par_config const & par) {
