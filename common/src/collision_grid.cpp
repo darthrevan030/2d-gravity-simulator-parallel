@@ -76,11 +76,14 @@ namespace common {
     std::size_t const row = std::min(static_cast<std::size_t>((p.y - min_y_) / cell_), rows_ - 1);
     return row * cols_ + col;
   }
-
-  std::vector<std::pair<std::size_t, std::size_t>> find_overlapping_pairs(
-      std::span<point const> centres, std::span<double const> radii, par_config const & /*par*/) {
+std::vector<std::pair<std::size_t, std::size_t>> find_overlapping_pairs(
+      std::span<point const> centres,
+      std::span<double const> radii,
+      par_config const & /*par*/) {
     std::size_t const n = std::min(centres.size(), radii.size());
-    if (n < 2) { return {}; }
+    if (n < 2) {
+      return {};
+    }
 
     double const max_radius = *std::ranges::max_element(radii.first(n));
     collision_grid const grid(centres.first(n), max_radius);
@@ -89,10 +92,13 @@ namespace common {
     std::vector<std::size_t> neighbours;
 
     for (std::size_t i = 0; i < n; ++i) {
+      auto const ci = centres.subspan(i, 1).front();
+      double const ri = radii.subspan(i, 1).front();
       grid.later_neighbours(i, neighbours);
       for (std::size_t const j : neighbours) {
-        if (checkcollision(gsl::at(centres, i), gsl::at(radii, i), gsl::at(centres, j),
-                      gsl::at(radii, j))) { {
+        auto const cj = centres.subspan(j, 1).front();
+        double const rj = radii.subspan(j, 1).front();
+        if (checkcollision(ci, ri, cj, rj)) {
           pairs.emplace_back(i, j);
         }
       }
