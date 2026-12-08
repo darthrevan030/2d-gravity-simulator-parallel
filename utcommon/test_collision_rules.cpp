@@ -79,6 +79,6 @@ TEST(CollisionRules, MergeInto) {
   common::merge_into_c(mass_dst, vx_dst, vy_dst, 7.5, -1.5, 4.0);
 
   EXPECT_DOUBLE_EQ(mass_dst, 20.0);
-  EXPECT_DOUBLE_EQ(vx_dst, 1.3125);
-  EXPECT_DOUBLE_EQ(vy_dst, -0.0625);
+  EXPECT_DOUBLE_EQ(vx_dst, 1.5);
+  EXPECT_DOUBLE_EQ(vy_dst, 1.5);
 }

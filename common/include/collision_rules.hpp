@@ -39,20 +39,16 @@ inline void merge_particles( particle_record & absorber, particle_record const &
   }
   return id1 < id2;
 }
-constexpr void merge_into_c( // NOLINT(readability-function-size) 
+constexpr void merge_into_c( // NOLINT(readability-function-size)
                             double & m_dst,
                             double & vx_dst,
                             double & vy_dst,
                             double m_src,
                             double vx_src,
                             double vy_src) noexcept {
-  double const total_mass = m_dst + m_src;
-  if (total_mass <= 0.0) {
-    return;
-  }
-  vx_dst = (m_dst * vx_dst + m_src * vx_src) / total_mass;
-  vy_dst = (m_dst * vy_dst + m_src * vy_src) / total_mass;
-  m_dst  = total_mass;
+  m_dst  += m_src;
+  vx_dst += vx_src;
+  vy_dst += vy_src;
 }
 }
 #endif
