@@ -66,7 +66,8 @@ namespace soa {
     void remove_absorbed(particle_system & system);
 
     // checks every pair in id order, merges the ones that overlap, then removes the absorbed particles
-    void resolve_collisions(particle_system & system);
+    // par: grain_collide/partitioner for the overlap search; defaults if left out
+    void resolve_collisions(particle_system & system, common::par_config const & par = common::par_config{}); 
     
     // motion: for every particle: if it touches or crosses a wall, put it back on that wall and make its velocity point
     // into the box (rebound effect)

@@ -1,6 +1,6 @@
 #include "particle_system.hpp"
+#include "physics.hpp" // common::pair_force, kick_drift, rebound_axis: Fernando's shared kernels, the same ones AOS uses
 
-#include <cmath> // abs value
 #include <gsl/gsl>
 #include <cstddef>
 #include <iterator>
@@ -8,38 +8,19 @@
 #include <vector> // std::vector
 
 namespace soa { 
-    namespace { // ai reccomended a namespace helper
-        constexpr double gravitational_constant = 6.674e-11;
-    
-        // wall rebound for one value along one axis: put the particle back on the wall and point its velocity inward
-        void rebound(double & pos, double & vel, double rad, double limit) {
-            if (pos - rad <= 0.0) {     // left/bottom edge at or past 0: touching or past the near wall
-                pos = rad;              // particle exactly on the wall
-                vel = std::abs(vel);    // velocity positive -> moving away from the near wall
-            }
-            if (pos + rad >= limit) {   // right/top edge at or past the far wall
-                pos = limit - rad;      // particle exactly on the far wall
-                vel = -std::abs(vel);   // velocity negative -> moving away from the far wall
-            }
-        }
+    namespace { // helper used in this file (ai rec)
 
         // wall rebound along one axis for every particle (kept for the bounce_off_walls tests)
         void bounce_one_axis(std::vector<double> & position, std::vector<double> & velocity, std::vector<double> const & radius, double limit){
             for (auto && [pos, vel, rad] : std::views::zip(position, velocity, radius)){ // one particle at a time
-                rebound(pos, vel, rad, limit);
+                common::rebound_axis(pos, vel, rad, limit); // shared wall rule: put it on the wall, flip velocity only if moving toward it
             }
-        }
-
-        // velocity then position for one value along one axis (velocity first, so position uses the new velocity)
-        void kick_drift(double & pos, double & vel, double acc, double time_step) {
-            vel = vel + acc * time_step;
-            pos = pos + vel * time_step;
         }
 
         // velocity then position along one axis for every particle (kept for the move_particles tests)
         void move_one_axis(std::vector<double> & position, std::vector<double> & velocity, std::vector<double> const & acceleration, double time_step) {
             for (auto && [pos, vel, acc] : std::views::zip(position, velocity, acceleration)) { // one particle at a time
-                kick_drift(pos, vel, acc, time_step);
+                common::kick_drift(pos, vel, acc, time_step);
             }
         }
 
@@ -47,10 +28,10 @@ namespace soa {
         // touches only particle i, so different particles can later run on different threads
         void move_and_bounce_particle(particle_system & system, gsl::index i, simulation_settings const & settings) {
             double const rad = gsl::at(system.radius, i);  // radius, read once
-            kick_drift(gsl::at(system.x, i), gsl::at(system.vx, i), gsl::at(system.ax, i), settings.time_step);
-            kick_drift(gsl::at(system.y, i), gsl::at(system.vy, i), gsl::at(system.ay, i), settings.time_step);
-            rebound(gsl::at(system.x, i), gsl::at(system.vx, i), rad, settings.width);   // left and right walls
-            rebound(gsl::at(system.y, i), gsl::at(system.vy, i), rad, settings.height);  // bottom and top walls
+            common::kick_drift(gsl::at(system.x, i), gsl::at(system.vx, i), gsl::at(system.ax, i), settings.time_step);
+            common::kick_drift(gsl::at(system.y, i), gsl::at(system.vy, i), gsl::at(system.ay, i), settings.time_step);
+            common::rebound_axis(gsl::at(system.x, i), gsl::at(system.vx, i), rad, settings.width);   // left and right walls
+            common::rebound_axis(gsl::at(system.y, i), gsl::at(system.vy, i), rad, settings.height);  // bottom and top walls
         }
 
         // gravity froce on one particle from a block of other particles
@@ -61,24 +42,20 @@ namespace soa {
         
         // adds up the gravity that particles [first,last) put on particle i (i never on block)
         // only reads the vectors and keeps the sum in locals, so particles i can later run on different threads
-        //  without writing to the same place; plain iterators so g++ can still vectorise the loop
+        // without writing to the same place; plain iterators so g++ can still vectorise the loop
         force_sum force_from_block(particle_system const & system, gsl::index i, gsl::index first, gsl::index last) {
-            double const xi = gsl::at(system.x, i);     // particle i's values, read once
+            double const xi = gsl::at(system.x, i); // particle i's values, read once
             double const yi = gsl::at(system.y, i);
             double const mi = gsl::at(system.mass, i);
-            double fx       = 0.0;                      // running sum, kept in a local (a register)
-            double fy       = 0.0;
-            auto xj = system.x.cbegin() + first;        // first particle of the block
+            double fx = 0.0; // running sum, kept in a local (a register)
+            double fy = 0.0;
+            auto xj = system.x.cbegin() + first; // first particle of the block
             auto yj = system.y.cbegin() + first;
             auto mj = system.mass.cbegin() + first;
             for (auto const x_end = system.x.cbegin() + last; xj != x_end; ++xj, ++yj, ++mj) {
-                double const dx         = *xj - xi;                      // p_j - p_i
-                double const dy         = *yj - yi;
-                double const dist_sq    = dx * dx + dy * dy;             // |p_j - p_i|^2
-                double const dist_cubed = dist_sq * std::sqrt(dist_sq);  // |p_j - p_i|^3, no pow()
-                double const scale      = gravitational_constant * mi * *mj / dist_cubed; // one division per pair
-                fx += scale * dx;  // i is pulled toward j
-                fy += scale * dy;
+                common::force_2d const f = common::pair_force(*xj - xi, *yj - yi, mi, *mj); // force on i from i (shared kernel, included epsilon guard)
+                fx += f.fx; // i is pulled toward j
+                fy += f.fy;
             }
             return force_sum{fx, fy};
         }
@@ -86,11 +63,11 @@ namespace soa {
         // particle i's acceleration from every other particle: the ones before it and the ones after it,
         // as two separate loops so there is no "j == i" check inside the loop
         void row_acceleration(particle_system & system, gsl::index i) {
-            gsl::index const n = std::ssize(system.mass);                   // number of particles
-            force_sum const before = force_from_block(system, i, 0, i);     // particles 0 .. i-1
+            gsl::index const n = std::ssize(system.mass); // number of particles
+            force_sum const before = force_from_block(system, i, 0, i); // particles 0 .. i-1
             force_sum const after  = force_from_block(system, i, i + 1, n); // particles i+1 .. n-1
             double const mi = gsl::at(system.mass, i);
-            gsl::at(system.ax, i) = (before.fx + after.fx) / mi;  // a = F / m, written only into i's own slot
+            gsl::at(system.ax, i) = (before.fx + after.fx) / mi; // a = F / m, written only into i's own slot
             gsl::at(system.ay, i) = (before.fy + after.fy) / mi;
         }
     } // namespace
@@ -124,7 +101,7 @@ namespace soa {
     void simulate_step(particle_system & system, simulation_settings const & settings) {
         compute_accelerations(system, settings.par); // 1. gravity: every particle's acceleration, using the run's parallel settings
         move_and_bounce(system, settings); // 2-3. v= v + a*dt, p = p + v*dt, then walls, one pass per particle
-        resolve_collisions(system); // 4. merge overlapping particles
+        resolve_collisions(system, settings.par); // 4. merge overlapping particles (shared overlap search, grain_collide)
     }
 
     void run_simulation(particle_system & system, simulation_settings const & settings) {
