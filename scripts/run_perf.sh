@@ -2,6 +2,7 @@
 #SBATCH --job-name=perf
 #SBATCH --output=slurm-out/perf-%j.out
 #SBATCH --error=slurm-out/perf-%j.err
+#SBATCH --partition=stan
 #SBATCH --exclusive
 #SBATCH --time=00:10:00
 # Measures time and energy of pargrav-aos and pargrav-soa (grav-* in a Project 1 checkout) on

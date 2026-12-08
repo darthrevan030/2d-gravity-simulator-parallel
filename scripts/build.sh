@@ -2,7 +2,9 @@
 #SBATCH --job-name=build
 #SBATCH --output=slurm-out/build-%j.out
 #SBATCH --error=slurm-out/build-%j.err
-# Configure and build the project.
+#SBATCH --partition=stan
+# Configure and build the project. Built on the stan queue so it uses the same compiler and TBB as
+# the run_par_perf.sh jobs.
 
 # Usage: sbatch scripts/build.sh [aos|soa|all] [release|debug]   (submit from the repo root)
 #        scripts/build.sh [aos|soa|all] [release|debug]          (run directly)

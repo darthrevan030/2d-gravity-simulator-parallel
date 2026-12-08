@@ -34,16 +34,16 @@
 # job that would not fit in the time limit.
 #
 # Stage defaults (an option on the command line replaces the default):
-#   0  AOS vs SOA   layouts aos,soa; partitioner auto; threads 1,2,4,...,256; default grains
+#   0  AOS vs SOA   layouts aos,soa; partitioner auto; threads 1,2,4,...,256 plus 28,56,112; default grains
 #   1  grain scan   partitioners simple,static,auto; threads 16,max; grain-force 1,4,16,64,256,1024,nt
 #                   needs --layouts
-#   2  thread scan  partitioners simple,static,auto; threads 1,2,4,...,256,default
+#   2  thread scan  partitioners simple,static,auto; threads 1,2,4,...,256 plus 28,56,112, default
 #                   needs --layouts and --grain-force (per partitioner)
 #   3  move/collide grain-move and grain-collide 1,64,256,1024,4096,n, each varied on its own with
 #                   the other left at its default; needs --layouts, --partitioners, --threads and
 #                   --grain-force
 #   full every combination: layouts aos,soa; partitioners simple,static,auto; threads
-#                   1,2,4,...,256,default; grain-force 1,4,16,64,256,1024,nt; grain-move and
+#                   1,2,4,...,256 plus 28,56,112, default; grain-force 1,4,16,64,256,1024,nt; grain-move and
 #                   grain-collide default. Give --grain-move/--grain-collide lists to include
 #                   those too: every extra value multiplies the number of runs (the full grid with
 #                   six values each is over 15,000 points per repetition). Rank the result with
@@ -268,20 +268,22 @@ done
 die() { echo "ERROR: $*" >&2; exit 2; }
 
 [ -n "$STAGE" ] || die "--stage N is required (0..3 or full); see the usage at the top of this script."
-POW2="1,2,4,8,16,32,64,128,256"
+# powers of two plus the stan node's one socket (28), physical cores (56) and logical CPUs (112),
+# from perf/results/node-info.txt
+THREAD_SCAN="1,2,4,8,16,28,32,56,64,112,128,256"
 GRAINS_N="1,64,256,1024,4096,n"
 case "$STAGE" in
   0)
     : "${LAYOUTS:=aos,soa}"
     : "${PARTITIONERS:=auto}"
-    : "${THREADS:=$POW2}" ;;
+    : "${THREADS:=$THREAD_SCAN}" ;;
   1)
     : "${PARTITIONERS:=simple,static,auto}"
     : "${THREADS:=16,max}"
     : "${GRAIN_FORCE:=1,4,16,64,256,1024,nt}" ;;
   2)
     : "${PARTITIONERS:=simple,static,auto}"
-    : "${THREADS:=$POW2,default}" ;;
+    : "${THREADS:=$THREAD_SCAN,default}" ;;
   3)
     : "${GRAIN_MOVE:=$GRAINS_N}"
     : "${GRAIN_COLLIDE:=$GRAINS_N}"
@@ -289,7 +291,7 @@ case "$STAGE" in
   full)
     : "${LAYOUTS:=aos,soa}"
     : "${PARTITIONERS:=simple,static,auto}"
-    : "${THREADS:=$POW2,default}"
+    : "${THREADS:=$THREAD_SCAN,default}"
     : "${GRAIN_FORCE:=1,4,16,64,256,1024,nt}"
     SPLIT=1 ;;
   *) die "--stage must be 0, 1, 2, 3 or full" ;;
