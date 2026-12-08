@@ -172,4 +172,4 @@ TEST(FindOverlappingPairs, MatchesBruteForceOnSeededSets) {
 
   EXPECT_GT(total_pairs_checked, 0U);
 }
-}
+
