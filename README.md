@@ -139,6 +139,13 @@ program stops with an error.
 
 Example: `PARGRAV_THREADS=16 PARGRAV_PARTITIONER=static PARGRAV_GRAIN_FORCE=64 pargrav-soa 100 1000 1000 0.25`
 
+### Profiling build
+
+Configuring with `-DPARGRAV_PROFILE=ON` (off by default, never in the delivered build) adds
+per-phase timers. At exit the program prints one line per phase to stderr:
+`profile <phase> <seconds> <calls>`, for `gravity`, `move`, `grid`, `detection`, `merge` and
+`compaction`. Use a separate build directory so the normal binaries stay untimed.
+
 ## Test
 
 ```bash
