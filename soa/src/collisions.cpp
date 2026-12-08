@@ -55,33 +55,17 @@ namespace soa{
             return out;
         }
 
-        // apply one pair: the winner absorbs the loser, and the loser is marked with mass 0 (tombstone)
+        // apply one pair with the shared rules: the winner (greater mass, then greater radius, then smaller id)
+        // gets the loser's mass and velocity added, keeps its own radius and position; the loser is marked with mass 0 (tombstone)
         void merge_pair(particle_system & system, gsl::index i, gsl::index j) {
-            if (first_absorbs_second(system, i, j)) { // i wins
-                absorb(system, i, j);
-                gsl::at(system.mass, j) = 0.0; // j is gone
-            } else { // j wins
-                absorb(system, j, i);
-                gsl::at(system.mass, i) = 0.0; // i is gone
-            }
+            bool const i_wins = common::first_absorbs_second(gsl::at(system.mass, i), gsl::at(system.radius, i), gsl::at(system.id, i), gsl::at(system.mass, j), gsl::at(system.radius, j), gsl::at(system.id, j));
+            gsl::index const winner = i_wins ? i : j;
+            gsl::index const loser = i_wins ? j : i;
+            common::merge_into(gsl::at(system.mass, winner), gsl::at(system.vx, winner), gsl::at(system.vy, winner), gsl::at(system.mass, loser), gsl::at(system.vx, loser), gsl::at(system.vy, loser));
+            gsl::at(system.mass, loser) = 0.0; // loser is gone, removed by remove_absorbed
         }
 
     } // namespace
-
-    bool particles_collide(particle_system const & system, gsl::index i, gsl::index j) {
-        // shared rule: overlap if distance squared < (r_i + r_j) squared; exactly touching no collision
-        return common::overlaps(gsl::at(system.x, i) - gsl::at(system.x, j), gsl::at(system.y, i) - gsl::at(system.y, j), gsl::at(system.radius, i), gsl::at(system.radius, j));
-    }
-
-    bool first_absorbs_second(particle_system const & system, gsl::index i, gsl::index j){
-        // shared rule: greater mass wins, then greater radius, then smaller id
-        return common::first_absorbs_second(gsl::at(system.mass, i), gsl::at(system.radius, i), gsl::at(system.id, i), gsl::at(system.mass, j), gsl::at(system.radius, j), gsl::at(system.id, j));
-    }
-
-    void absorb(particle_system & system, gsl::index absorber, gsl::index absorbed) { 
-        // shared rule: absorber gets the absorbed mass and velocity added; radius and position stay the absorber's own
-        common::merge_into(gsl::at(system.mass, absorber), gsl::at(system.vx, absorber), gsl::at(system.vy, absorber), gsl::at(system.mass, absorbed), gsl::at(system.vx, absorbed), gsl::at(system.vy, absorbed));
-    }
 
     void remove_absorbed(particle_system & system) {
         gsl::index kept = 0; // how many survivors so far = where the next one goes

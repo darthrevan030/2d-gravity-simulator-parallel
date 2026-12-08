@@ -37,7 +37,7 @@ int main(int argc, char ** argv) try { // try: any error jumps to catch below
   }  // missing file -> error
   soa::particle_system system = soa::from_records(common::parse_input_stream(input_file, box));
 
-  soa::resolve_collisions(system); // collisions ONCE before the simulation starts
+  soa::resolve_collisions(system, settings.par); // collisions ONCE before the simulation starts, with the PARGRAV_* settings
   if (not common::write_config("init_config.txt", soa::to_records(system), box, settings.time_step)) {
     throw std::runtime_error{"cannot write init_config.txt"}; // same as aos's throw
   }
