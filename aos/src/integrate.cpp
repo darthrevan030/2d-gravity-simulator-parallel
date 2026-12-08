@@ -5,6 +5,7 @@
 #include "par_config.hpp"
 #include "particle_system.hpp"
 #include "physics.hpp"
+#include "profile.hpp"
 
 namespace aos {
 
@@ -33,6 +34,7 @@ namespace aos {
    void particle_system::compute_accelerations(std::vector<common::vec2d> & acc) const {
     // Each row reads every particle and writes only acc[i], so the chunks never write to the
     // same place: no races, and the result is the same for any thread count or partitioner.
+    common::profile::scoped_timer const timer{common::profile::phase::gravity};
     common::par_for(particles_.size(), par_.grain_force, par_.partitioner,
                     [this, &acc](std::size_t begin, std::size_t end) {
                       for (std::size_t i = begin; i < end; ++i) {
@@ -44,6 +46,7 @@ namespace aos {
   void particle_system::move_particles(std::vector<common::vec2d> const & acc, double dt,
                                        common::enclosure const & box) {
     // Each particle only touches itself, so the chunks run in parallel without races.
+    common::profile::scoped_timer const timer{common::profile::phase::move};
     common::par_for(particles_.size(), par_.grain_move, par_.partitioner,
                     [this, &acc, dt, &box](std::size_t begin, std::size_t end) {
                       for (std::size_t i = begin; i < end; ++i) {
