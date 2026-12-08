@@ -11,7 +11,7 @@ using test::with_id;
 namespace {
   // Collisions are resolved when the system is built, so the constructor is enough to test them.
   aos::particle_system build(std::vector<aos::particle> particles) {
-    return aos::particle_system{std::move(particles)};
+    return test::make_system(std::move(particles));
   }
 }  // namespace
 
@@ -113,11 +113,11 @@ TEST(test_collisions, everything_collapses_to_one) {
 }
 
 TEST(test_collisions, particles_merge_after_moving_into_each_other) {
-  aos::particle_system system{
+  auto system = test::make_system(
       {with_id(make_particle(1.0, 1.0, {50.0, 50.0}, {1.0, 0.0}), 0),
-       with_id(make_particle(1.0, 1.0, {53.0, 50.0}, {-1.0, 0.0}), 1)}};
+       with_id(make_particle(1.0, 1.0, {53.0, 50.0}, {-1.0, 0.0}), 1)});
   ASSERT_EQ(system.particles().size(), 2U);
-  system.simulate(1, 1.0, 100.0, 100.0);  // they end up 1 apart, radii sum is 2
+  test::run(system, 1, 1.0, 100.0, 100.0);  // they end up 1 apart, radii sum is 2
   auto const & ps = system.particles();
   ASSERT_EQ(ps.size(), 1U);
   EXPECT_DOUBLE_EQ(ps.at(0).mass, 2.0);

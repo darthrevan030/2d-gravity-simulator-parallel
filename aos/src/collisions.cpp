@@ -6,6 +6,7 @@
 
 #include "collision_grid.hpp"
 #include "collision_rules.hpp"
+#include "par_config.hpp"
 #include "particle_system.hpp"
 #include "point.hpp"
 #include "profile.hpp"
@@ -31,7 +32,7 @@ namespace aos {
   // Merges every overlapping pair in one pass with the shared search and merge rules (same as
   // SOA), then erases the absorbed particles. Only gathering the centres and the erase depend on
   // the layout.
-  void particle_system::process_collisions() {
+  void particle_system::resolve_collisions(common::par_config const & par) {
     if (particles_.size() < 2) { return; }
 
     std::vector<common::point> centres;
@@ -43,7 +44,7 @@ namespace aos {
       std::ranges::transform(particles_, std::back_inserter(centres), &particle::pos);
       std::ranges::transform(particles_, std::back_inserter(radii), &particle::radius);
     }
-    auto const pairs = common::find_overlapping_pairs(centres, radii, par_);
+    auto const pairs = common::find_overlapping_pairs(centres, radii, par);
     if (pairs.empty()) { return; }
 
     common::apply_merges(pairs, merge_view{particles_});
