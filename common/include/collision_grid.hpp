@@ -3,8 +3,10 @@
 
 #include <cstddef>
 #include <span>
+#include <utility>
 #include <vector>
 
+#include "par_config.hpp"
 #include "point.hpp"
 
 namespace common {
@@ -24,15 +26,19 @@ namespace common {
   private:
     [[nodiscard]] std::size_t cell_index(point const & p) const;
 
-    double min_x_ = 0.0;
-    double min_y_ = 0.0;
-    double cell_ = 1.0;
+    double min_x_     = 0.0;
+    double min_y_     = 0.0;
+    double cell_      = 1.0;
     std::size_t cols_ = 1;
     std::size_t rows_ = 1;
-    std::vector<std::size_t> start_;    // cell c holds members_[start_[c]] .. members_[start_[c + 1] - 1]
+    std::vector<std::size_t>
+        start_;  // cell c holds members_[start_[c]] .. members_[start_[c + 1] - 1]
     std::vector<std::size_t> members_;  // particle indices sorted by cell, ascending inside a cell
     std::vector<std::size_t> cell_of_;  // cell of each particle
   };
+
+  [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> find_overlapping_pairs(
+      std::span<point const> centres, std::span<double const> radii, par_config const & par);
 
 }  // namespace common
 
