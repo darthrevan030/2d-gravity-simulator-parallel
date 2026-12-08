@@ -5,7 +5,7 @@
 #include <vector>
 #include <gsl/gsl> // gives gsl::at (safe "x[i] and gsl::index - the type for positions")
 #include "particle_record.hpp" // common::particle_record: one particle as the shared parser and writer see it
-
+#include "par_config.hpp" // common::par_config and common::par_for: Sam's threads, partitioner and grain-size settings
 
 
 namespace soa {
@@ -40,6 +40,7 @@ namespace soa {
         double width = 0.0; // box width - right
         double height = 0.0; // box height - top
         double time_step = 0.0; // dt
+        common::par_config par{}; // parallel settings (partitioner, grain sizes); the defaults are auto partitioner and grain 1
     };
 
     // append particle to end of every vector, starts: a=0
@@ -74,8 +75,11 @@ namespace soa {
     // for every particle: new velocity v=v+a*dt; new position p=p+v*dt
     void move_particles(particle_system & system, double time_step);
 
+    // one pass over the particle: each moves (velocity, then position) and then bounce off the walls
+    void move_and_bounce(particle_system & system, simulation_settings const & settings);
+
     // gravity: sets every particles acceleration from the pull of all the others
-    void compute_accelerations(particle_system & system);
+    void compute_accelerations(particle_system & system, common::par_config const & par = common::par_config{}); // par: how to split the loop; "= ..." means callers can leave it out and get the defaults
 
     // one full iteration: gravity --> velocity and position --> walls --> collisions
     void simulate_step(particle_system & system, simulation_settings const & settings);

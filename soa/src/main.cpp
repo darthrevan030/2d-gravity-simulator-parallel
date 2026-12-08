@@ -24,11 +24,12 @@ int main(int argc, char ** argv) try { // try: any error jumps to catch below
   auto const par = common::par_config_from_env(); // PARGRAV_* variables (throws on a bad value)
   auto const thread_limit = common::limit_threads(par); // thread cap, held until main returns
 
-  soa::simulation_settings settings; // copy the 4 values into own struct
+  soa::simulation_settings settings; // the 4 command-line values plus the parallel settings, in one struct
   settings.iterations = progargs.num_iterations();
-  settings.width      = progargs.width();
-  settings.height     = progargs.height();
-  settings.time_step  = progargs.time_step();
+  settings.width = progargs.width();
+  settings.height = progargs.height();
+  settings.time_step = progargs.time_step();
+  settings.par = par; // hand the PARGRAV_* settings (partitioner, grain sizes) to the simulation
 
   std::ifstream input_file{"input/input.txt"};  // open the input, relative to where the program is run
   if (not input_file) { 

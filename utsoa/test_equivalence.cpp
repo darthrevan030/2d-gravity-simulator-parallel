@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "particle_system.hpp"
+#include "par_config.hpp" // common::par_config, partitioner_kind, limit_threads (cap the number of threads)
 #include "reference_sim.hpp"
 #include "scenarios.hpp"
 
@@ -34,7 +35,7 @@ namespace {
 
     soa::particle_system system = to_soa(s.bodies);
     soa::resolve_collisions(system);  // main() merges initial overlaps once before the first step
-    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt});
+    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt, common::par_config{}}); // 5th value: default parallel settings (auto partitioner, grain 1)
 
     EXPECT_EQ(soa::particle_count(system), expected.size());
     if (soa::particle_count(system) != expected.size()) { return soa::particle_count(system); }
@@ -49,6 +50,26 @@ namespace {
       expect_close(system.vy.at(i), expected.at(i).vy);
     }
     return soa::particle_count(system);
+  }
+
+  // runs one scenario with the given parallel settings and returns the particles left at the end
+  [[nodiscard]] soa::particle_system run_with(testutil::scenario const & s, common::par_config const & par) {
+    auto const thread_cap = common::limit_threads(par); // TBB uses at most par.threads threads until this function ends
+    soa::particle_system system = to_soa(s.bodies); // same starting particles every time
+    soa::resolve_collisions(system); // merge overlaps before the first step, like main() does
+    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt, par}); // run with these settings
+    return system; // the final particles
+  }
+
+  // checks that two runs ended with exactly the same particles (every value, bit for bit)
+  void expect_identical(soa::particle_system const & a, soa::particle_system const & b) {
+    EXPECT_EQ(a.id, b.id);         // same particles survived
+    EXPECT_EQ(a.mass, b.mass);     // whole vectors compared at once, exactly
+    EXPECT_EQ(a.radius, b.radius);
+    EXPECT_EQ(a.x, b.x);
+    EXPECT_EQ(a.y, b.y);
+    EXPECT_EQ(a.vx, b.vx);
+    EXPECT_EQ(a.vy, b.vy);
   }
 
 }  // namespace
@@ -116,3 +137,26 @@ TEST(test_equivalence, small_and_large_time_steps) {
     run_and_compare(s);
   }
 }
+
+// D5: the parallel code gives exactly the same answer on 1 thread and on 8 threads,
+// for every partitioner and for the smallest (1) and the largest (n) grain size
+TEST(test_equivalence, same_result_on_1_and_8_threads) {
+  using common::partitioner_kind; // lets us write partitioner_kind::simple instead of common::partitioner_kind::simple
+  std::vector<testutil::scenario> const scenarios{
+      testutil::make_scenario(3, 100, 2000.0, 100), // 100 particles, roomy world: mostly gravity
+      testutil::make_scenario(5, 30, 100.0, 50),    // 30 particles, tiny world: many collisions
+  };
+  for (auto const & s : scenarios) { // each scenario
+    std::size_t const n = s.bodies.size(); // number of particles = the largest useful grain
+    for (partitioner_kind const kind : {partitioner_kind::simple, partitioner_kind::static_, partitioner_kind::auto_}) { // each partitioner
+      for (std::size_t const grain : {std::size_t{1}, n}) { // smallest and largest grain
+        SCOPED_TRACE("partitioner " + std::to_string(static_cast<int>(kind)) + ", grain " + std::to_string(grain)); // printed if a check fails
+        common::par_config const one{1, kind, grain, grain, grain};   // 1 thread
+        common::par_config const eight{8, kind, grain, grain, grain}; // 8 threads, same partitioner and grain
+        expect_identical(run_with(s, one), run_with(s, eight)); // 1 thread vs 8 threads: must be exactly equal
+      }
+    }
+  }
+}
+
+
