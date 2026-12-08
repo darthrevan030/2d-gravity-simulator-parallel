@@ -1,5 +1,7 @@
 #include "collision_grid.hpp"
 
+#include <oneapi/tbb/enumerable_thread_specific.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -13,6 +15,7 @@
 #include "collision_rules.hpp"
 #include "par_config.hpp"
 #include "point.hpp"
+#include "profile.hpp"
 
 namespace common {
 
@@ -57,17 +60,7 @@ namespace common {
 
   void collision_grid::later_neighbours(std::size_t i, std::vector<std::size_t> & out) const {
     out.clear();
-    std::size_t const row = cell_of_.at(i) / cols_;
-    std::size_t const col = cell_of_.at(i) % cols_;
-    for (std::size_t r = (row == 0) ? 0 : row - 1; r <= std::min(row + 1, rows_ - 1); ++r) {
-      for (std::size_t c = (col == 0) ? 0 : col - 1; c <= std::min(col + 1, cols_ - 1); ++c) {
-        std::size_t const cell = r * cols_ + c;
-        auto const in_cell =
-            std::span{members_}.subspan(start_.at(cell), start_.at(cell + 1) - start_.at(cell));
-        std::ranges::copy_if(in_cell, std::back_inserter(out),
-                             [i](std::size_t j) { return j > i; });
-      }
-    }
+    for_each_later_neighbour(i, [&out](std::size_t j) { out.push_back(j); });
     std::ranges::sort(out);
   }
 
@@ -76,34 +69,42 @@ namespace common {
     std::size_t const row = std::min(static_cast<std::size_t>((p.y - min_y_) / cell_), rows_ - 1);
     return row * cols_ + col;
   }
-std::vector<std::pair<std::size_t, std::size_t>> find_overlapping_pairs(
-      std::span<point const> centres,
-      std::span<double const> radii,
-      par_config const & /*par*/) {
+
+  std::vector<std::pair<std::size_t, std::size_t>> find_overlapping_pairs(
+      std::span<point const> centres, std::span<double const> radii, par_config const & par) {
     std::size_t const n = std::min(centres.size(), radii.size());
-    if (n < 2) {
-      return {};
-    }
+    if (n < 2) { return {}; }
 
-    double const max_radius = *std::ranges::max_element(radii.first(n));
-    collision_grid const grid(centres.first(n), max_radius);
+    collision_grid const grid = [centres, radii, n] {
+      profile::scoped_timer const timer{profile::phase::grid};
+      return collision_grid{centres.first(n), *std::ranges::max_element(radii.first(n))};
+    }();
 
+    profile::scoped_timer const timer{profile::phase::detection};
+    // Positions and radii do not change during the search, so every i can be checked at the same
+    // time. Each thread appends to its own pair list; nothing is shared, and a thread that finds
+    // nothing allocates nothing.
+    tbb::enumerable_thread_specific<std::vector<std::pair<std::size_t, std::size_t>>> found;
+    par_for(n, par.grain_collide, par.partitioner,
+            [&found, &grid, centres, radii](std::size_t begin, std::size_t end) {
+              auto & local = found.local();
+              for (std::size_t i = begin; i < end; ++i) {
+                auto const ci   = centres.subspan(i, 1).front();
+                double const ri = radii.subspan(i, 1).front();
+                auto const check = [&local, ci, ri, i, centres, radii](std::size_t j) {
+                  auto const cj   = centres.subspan(j, 1).front();
+                  double const rj = radii.subspan(j, 1).front();
+                  if (overlaps(ci.x - cj.x, ci.y - cj.y, ri, rj)) { local.emplace_back(i, j); }
+                };
+                grid.for_each_later_neighbour(i, check);
+              }
+            });
+
+    // Join the per-thread lists and sort them, so the result is the same (i, j) order as a
+    // sequential scan for any thread count or partitioner. Most steps find nothing.
     std::vector<std::pair<std::size_t, std::size_t>> pairs;
-    std::vector<std::size_t> neighbours;
-
-    for (std::size_t i = 0; i < n; ++i) {
-      auto const ci = centres.subspan(i, 1).front();
-      double const ri = radii.subspan(i, 1).front();
-      grid.later_neighbours(i, neighbours);
-      for (std::size_t const j : neighbours) {
-        auto const cj = centres.subspan(j, 1).front();
-        double const rj = radii.subspan(j, 1).front();
-        if (checkcollision(ci, ri, cj, rj)) {
-          pairs.emplace_back(i, j);
-        }
-      }
-    }
-
+    for (auto const & local : found) { pairs.insert(pairs.end(), local.begin(), local.end()); }
+    std::ranges::sort(pairs);
     return pairs;
   }
 

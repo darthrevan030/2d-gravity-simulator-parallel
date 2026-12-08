@@ -10,6 +10,8 @@
 #include "particle_system.hpp"
 #include "reference_sim.hpp"
 #include "scenarios.hpp"
+#include "simulation.hpp"
+#include "test_helpers.hpp"
 
 namespace {
 
@@ -32,11 +34,14 @@ namespace {
 
   // Runs both implementations on the same scenario and compares every particle.
   // Returns the number of survivors so callers can check collisions really happened.
-  std::size_t run_and_compare(testutil::scenario const & s) {
+  // `par` is used for the aos side only; the defaults if left out.
+  std::size_t run_and_compare(testutil::scenario const & s,
+                              common::par_config const & par = common::par_config{}) {
     auto const expected = reference::simulate(s.bodies, {s.iterations, s.dt, s.width, s.height});
 
-    aos::particle_system system{to_aos(s.bodies)};
-    system.simulate(s.iterations, s.dt, s.width, s.height);
+    auto const thread_cap = common::limit_threads(par);  // at most par.threads until we return
+    auto system           = test::make_system(to_aos(s.bodies), par);
+    common::run_steps(system, common::run_settings{s.iterations, s.dt, {s.width, s.height}, par});
     auto const & actual = system.particles();
 
     EXPECT_EQ(actual.size(), expected.size());
@@ -55,8 +60,8 @@ namespace {
   }
   [[nodiscard]] std::vector<aos::particle> run_with(testutil::scenario const & s, common::par_config const & par) {
     auto const thread_cap = common::limit_threads(par);  // at most par.threads until we return
-    aos::particle_system system{to_aos(s.bodies), par};
-    system.simulate(s.iterations, s.dt, s.width, s.height);
+    auto system           = test::make_system(to_aos(s.bodies), par);
+    common::run_steps(system, common::run_settings{s.iterations, s.dt, {s.width, s.height}, par});
     return system.particles();
   }
 
@@ -159,6 +164,31 @@ TEST(test_equivalence, same_result_on_1_and_8_threads) {
         auto const one   = run_with(s, common::par_config{1, kind, grain, grain, grain});
         auto const eight = run_with(s, common::par_config{8, kind, grain, grain, grain});
         expect_identical(one, eight);
+      }
+    }
+  }
+}
+
+// The parallel runs also match the sequential reference (a plain full n^2 sum in index order, like
+// Project 1's physics), not just each other: every partitioner, 1 and 8 threads, grain 1 and n.
+TEST(test_equivalence, matches_reference_on_1_and_8_threads_for_every_partitioner) {
+  using common::partitioner_kind;
+  std::vector<testutil::scenario> const scenarios{
+      testutil::make_scenario(3, 100, 2000.0, 100),  // roomy world: mostly gravity
+      testutil::make_scenario(5, 30, 100.0, 50),     // tiny world: many collisions
+      testutil::make_scenario(2, 15, 30.0, 20),      // most particles overlap at the start
+  };
+  for (auto const & s : scenarios) {
+    std::size_t const n = s.bodies.size();
+    for (std::size_t const threads : {std::size_t{1}, std::size_t{8}}) {
+      for (partitioner_kind const kind :
+           {partitioner_kind::simple, partitioner_kind::static_, partitioner_kind::auto_}) {
+        for (std::size_t const grain : {std::size_t{1}, n}) {
+          SCOPED_TRACE(std::to_string(threads) + " threads, partitioner " +
+                       std::to_string(static_cast<int>(kind)) + ", grain " +
+                       std::to_string(grain));
+          run_and_compare(s, common::par_config{threads, kind, grain, grain, grain});
+        }
       }
     }
   }

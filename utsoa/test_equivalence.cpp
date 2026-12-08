@@ -10,6 +10,7 @@
 #include "par_config.hpp" // common::par_config, partitioner_kind, limit_threads (cap the number of threads)
 #include "reference_sim.hpp"
 #include "scenarios.hpp"
+#include "simulation.hpp" // common::run_settings, run_steps: the step loop shared with AOS
 
 namespace {
 
@@ -30,12 +31,14 @@ namespace {
 
   // Runs both implementations on the same scenario and compares every particle.
   // Returns the number of survivors so callers can check collisions really happened.
-  std::size_t run_and_compare(testutil::scenario const & s) {
+  // par: the parallel settings for the soa side; defaults (TBB thread count, auto partitioner, grain 1) if left out
+  std::size_t run_and_compare(testutil::scenario const & s, common::par_config const & par = common::par_config{}) {
     auto const expected = reference::simulate(s.bodies, {s.iterations, s.dt, s.width, s.height});
 
+    auto const thread_cap = common::limit_threads(par); // TBB uses at most par.threads threads until this function ends
     soa::particle_system system = to_soa(s.bodies);
-    soa::resolve_collisions(system);  // main() merges initial overlaps once before the first step
-    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt, common::par_config{}}); // 5th value: default parallel settings (auto partitioner, grain 1)
+    soa::resolve_collisions(system, par);  // main() merges initial overlaps once before the first step
+    common::run_steps(system, common::run_settings{s.iterations, s.dt, {s.width, s.height}, par});
 
     EXPECT_EQ(soa::particle_count(system), expected.size());
     if (soa::particle_count(system) != expected.size()) { return soa::particle_count(system); }
@@ -57,7 +60,7 @@ namespace {
     auto const thread_cap = common::limit_threads(par); // TBB uses at most par.threads threads until this function ends
     soa::particle_system system = to_soa(s.bodies); // same starting particles every time
     soa::resolve_collisions(system); // merge overlaps before the first step, like main() does
-    soa::run_simulation(system, soa::simulation_settings{s.iterations, s.width, s.height, s.dt, par}); // run with these settings
+    common::run_steps(system, common::run_settings{s.iterations, s.dt, {s.width, s.height}, par}); // run with these settings (shared step loop)
     return system; // the final particles
   }
 
@@ -159,4 +162,24 @@ TEST(test_equivalence, same_result_on_1_and_8_threads) {
   }
 }
 
-
+// B4/D5: the parallel runs also match the sequential reference (a plain full n^2 sum in index order,
+// like Project 1's physics), not just each other, for every partitioner, 1 and 8 threads, grain 1 and n
+TEST(test_equivalence, matches_reference_on_1_and_8_threads_for_every_partitioner) {
+  using common::partitioner_kind;
+  std::vector<testutil::scenario> const scenarios{
+      testutil::make_scenario(3, 100, 2000.0, 100), // 100 particles, roomy world: mostly gravity
+      testutil::make_scenario(5, 30, 100.0, 50),    // 30 particles, tiny world: many collisions
+      testutil::make_scenario(2, 15, 30.0, 20),     // most particles overlap before the first step
+  };
+  for (auto const & s : scenarios) { // each scenario
+    std::size_t const n = s.bodies.size(); // number of particles = the largest useful grain
+    for (std::size_t const threads : {std::size_t{1}, std::size_t{8}}) {
+      for (partitioner_kind const kind : {partitioner_kind::simple, partitioner_kind::static_, partitioner_kind::auto_}) { // each partitioner
+        for (std::size_t const grain : {std::size_t{1}, n}) { // smallest and largest grain
+          SCOPED_TRACE(std::to_string(threads) + " threads, partitioner " + std::to_string(static_cast<int>(kind)) + ", grain " + std::to_string(grain)); // printed if a check fails
+          run_and_compare(s, common::par_config{threads, kind, grain, grain, grain});
+        }
+      }
+    }
+  }
+}

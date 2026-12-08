@@ -7,7 +7,5 @@ inline constexpr double G = 6.674e-11;
 
 inline constexpr double EPSILON = 1e-9;
 
-inline constexpr double MIN_DISTANCE = 1e-6;
-
 }
 #endif

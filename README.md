@@ -134,10 +134,17 @@ program stops with an error.
 | `PARGRAV_THREADS` | maximum number of threads (`tbb::global_control`) | TBB default (all cores) |
 | `PARGRAV_PARTITIONER` | `simple`, `static` or `auto` | `auto` |
 | `PARGRAV_GRAIN_FORCE` | grain size of the gravity loop | 1 |
-| `PARGRAV_GRAIN_MOVE` | grain size of the move and walls loop | 1 |
-| `PARGRAV_GRAIN_COLLIDE` | grain size of the overlap detection loop | 1 |
+| `PARGRAV_GRAIN_MOVE` | grain size of the move and walls loop | 256 |
+| `PARGRAV_GRAIN_COLLIDE` | grain size of the overlap detection loop | 256 |
 
 Example: `PARGRAV_THREADS=16 PARGRAV_PARTITIONER=static PARGRAV_GRAIN_FORCE=64 pargrav-soa 100 1000 1000 0.25`
+
+### Profiling build
+
+Configuring with `-DPARGRAV_PROFILE=ON` (off by default, never in the delivered build) adds
+per-phase timers. After a successful run the program prints one line per phase to stderr:
+`profile <phase> <seconds> <calls>`, for `gravity`, `move`, `grid`, `detection`, `merge` and
+`compaction`. Use a separate build directory so the normal binaries stay untimed.
 
 ## Test
 

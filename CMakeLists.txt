@@ -43,6 +43,10 @@ set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)           # Disable Google Mock
 
 FetchContent_MakeAvailable(GSL googletest)
 
+# Per-phase timers (gravity, move, grid, detection, merge, compaction) printed to stderr at exit,
+# for the profiling runs only: cmake --preset default -DPARGRAV_PROFILE=ON
+option(PARGRAV_PROFILE "Build with per-phase profiling timers" OFF)
+
 # Intel oneTBB, for the parallel loops (not fetched: installed on the system or from a module)
 find_package(TBB REQUIRED)
 

@@ -6,6 +6,7 @@
 #include <gsl/gsl> // gives gsl::at (safe "x[i] and gsl::index - the type for positions")
 #include "particle_record.hpp" // common::particle_record: one particle as the shared parser and writer see it
 #include "par_config.hpp" // common::par_config and common::par_for: Sam's threads, partitioner and grain-size settings
+#include "simulation.hpp" // common::run_settings: iterations, dt, box and parallel settings of a run
 
 
 namespace soa {
@@ -34,33 +35,11 @@ namespace soa {
         std::vector<double> ay; // acceleration of y components
     };
 
-    // four command line values together (clang-tidy allows 4 param per function so these will be one)
-    struct simulation_settings{
-        std::size_t iterations = 0; // how many time steps to simulate
-        double width = 0.0; // box width - right
-        double height = 0.0; // box height - top
-        double time_step = 0.0; // dt
-        common::par_config par{}; // parallel settings (partitioner, grain sizes); the defaults are auto partitioner and grain 1
-    };
-
     // append particle to end of every vector, starts: a=0
     void add_particle(particle_system & system, particle_values const & p);
 
     // # of particles in system
     [[nodiscard]] std::size_t particle_count(particle_system const & system);
-
-    // true if particles i and j overlap: their distance is less than the sum of their radii
-    // returns yes/no, read-only access to all particles position of partcile 1, position of particle 2
-    [[nodiscard]] bool particles_collide(particle_system const & system, gsl::index i, gsl::index j);
-    
-    // true if: when particles i and j collide, particle i absorbs particle j
-    // rules in order: greater mass wins --> greater radius --> smaller positions (==smaller id)
-    [[nodiscard]] bool first_absorbs_second(particle_system const & system, gsl::index i, gsl::index j);
-
-    // merges particles: absorbed into absorber: add masses, add velocities
-    // absorber keeps its own radius and position, absorbed particle removed later
-    // not const: absorb changes the absorber's mass and velocity
-    void absorb(particle_system & system, gsl::index absorber, gsl::index absorbed);
 
     // removes every particle whose mass was set to 0 (absorbed) from ALL vectors, keeping the order
     void remove_absorbed(particle_system & system);
@@ -69,24 +48,15 @@ namespace soa {
     // par: grain_collide/partitioner for the overlap search; defaults if left out
     void resolve_collisions(particle_system & system, common::par_config const & par = common::par_config{}); 
     
-    // motion: for every particle: if it touches or crosses a wall, put it back on that wall and make its velocity point
-    // into the box (rebound effect)
-    void bounce_off_walls(particle_system & system, double width, double height);
-
-    // for every particle: new velocity v=v+a*dt; new position p=p+v*dt
-    void move_particles(particle_system & system, double time_step);
-
     // one pass over the particle: each moves (velocity, then position) and then bounce off the walls
-    void move_and_bounce(particle_system & system, simulation_settings const & settings);
+    // run: dt, the box and grain_move/partitioner (common::run_settings, the same settings AOS gets)
+    void move_and_bounce(particle_system & system, common::run_settings const & run);
 
     // gravity: sets every particles acceleration from the pull of all the others
     void compute_accelerations(particle_system & system, common::par_config const & par = common::par_config{}); // par: how to split the loop; "= ..." means callers can leave it out and get the defaults
 
-    // one full iteration: gravity --> velocity and position --> walls --> collisions
-    void simulate_step(particle_system & system, simulation_settings const & settings);
-
-    // run settings.iterations step, one after another
-    void run_simulation(particle_system & system, simulation_settings const & settings);
+    // the step order (gravity --> velocity and position --> walls --> collisions) and the loop over the
+    // iterations are common::run_step / common::run_steps, shared with AOS; they call the functions above
 
     // builds the vectors from records the common parser produced, keeping each record's id
     [[nodiscard]] particle_system from_records(std::vector<common::particle_record> const & records);

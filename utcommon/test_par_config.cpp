@@ -38,8 +38,8 @@ void expect_defaults(par_config const & cfg) {
   EXPECT_EQ(cfg.threads, 0U);
   EXPECT_EQ(cfg.partitioner, partitioner_kind::auto_);
   EXPECT_EQ(cfg.grain_force, 1U);
-  EXPECT_EQ(cfg.grain_move, 1U);
-  EXPECT_EQ(cfg.grain_collide, 1U);
+  EXPECT_EQ(cfg.grain_move, 256U);
+  EXPECT_EQ(cfg.grain_collide, 256U);
 }
 
 TEST(ParConfig, Defaults) { expect_defaults(par_config{}); }
@@ -50,12 +50,12 @@ TEST(ParConfigFromEnv, ReadsEveryVariable) {
   auto const cfg = from_vars({{"PARGRAV_THREADS", "8"},
                               {"PARGRAV_PARTITIONER", "static"},
                               {"PARGRAV_GRAIN_FORCE", "64"},
-                              {"PARGRAV_GRAIN_MOVE", "256"},
+                              {"PARGRAV_GRAIN_MOVE", "128"},
                               {"PARGRAV_GRAIN_COLLIDE", "1024"}});
   EXPECT_EQ(cfg.threads, 8U);
   EXPECT_EQ(cfg.partitioner, partitioner_kind::static_);
   EXPECT_EQ(cfg.grain_force, 64U);
-  EXPECT_EQ(cfg.grain_move, 256U);
+  EXPECT_EQ(cfg.grain_move, 128U);
   EXPECT_EQ(cfg.grain_collide, 1024U);
 }
 
@@ -71,7 +71,7 @@ TEST(ParConfigFromEnv, OneVariableLeavesTheOthersAtTheirDefaults) {
   EXPECT_EQ(cfg.threads, 0U);
   EXPECT_EQ(cfg.partitioner, partitioner_kind::auto_);
   EXPECT_EQ(cfg.grain_force, 1U);
-  EXPECT_EQ(cfg.grain_collide, 1U);
+  EXPECT_EQ(cfg.grain_collide, 256U);
 }
 
 void expect_rejected(std::string const & name, std::string const & value) {
