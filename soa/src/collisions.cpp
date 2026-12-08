@@ -15,12 +15,6 @@ namespace soa{
 
     namespace { // helpers only used in this file
 
-        // a particle is alive until it is absorbed; absorbed particles get mass 0 ("tombstone")
-        // no real particle has mass 0, because input masses must be positive
-        bool is_alive(particle_system const & system, gsl::index k) {
-            return gsl::at(system.mass, k) > 0.0;
-        }
-
         // copies every value of particle `from` into position `to` (all 9 vectors, so particle k stays lined up)
         void copy_particle(particle_system & system, gsl::index from, gsl::index to) {
             gsl::at(system.id, to) = gsl::at(system.id, from);
@@ -55,15 +49,17 @@ namespace soa{
             return out;
         }
 
-        // apply one pair with the shared rules: the winner (greater mass, then greater radius, then smaller id)
-        // gets the loser's mass and velocity added, keeps its own radius and position; the loser is marked with mass 0 (tombstone)
-        void merge_pair(particle_system & system, gsl::index i, gsl::index j) {
-            bool const i_wins = common::first_absorbs_second(gsl::at(system.mass, i), gsl::at(system.radius, i), gsl::at(system.id, i), gsl::at(system.mass, j), gsl::at(system.radius, j), gsl::at(system.id, j));
-            gsl::index const winner = i_wins ? i : j;
-            gsl::index const loser = i_wins ? j : i;
-            common::merge_into(gsl::at(system.mass, winner), gsl::at(system.vx, winner), gsl::at(system.vy, winner), gsl::at(system.mass, loser), gsl::at(system.vx, loser), gsl::at(system.vy, loser));
-            gsl::at(system.mass, loser) = 0.0; // loser is gone, removed by remove_absorbed
-        }
+        // the particles as common::apply_merges sees them: mass and velocity can change, radius and id are only read
+        struct merge_view {
+            particle_system * system; // the system being merged (not owned)
+
+            [[nodiscard]] static gsl::index pos(std::size_t k) { return gsl::narrow_cast<gsl::index>(k); } // gsl::at wants a gsl::index
+            [[nodiscard]] double & mass(std::size_t k) const { return gsl::at(system->mass, pos(k)); }
+            [[nodiscard]] double & vx(std::size_t k) const { return gsl::at(system->vx, pos(k)); }
+            [[nodiscard]] double & vy(std::size_t k) const { return gsl::at(system->vy, pos(k)); }
+            [[nodiscard]] double radius(std::size_t k) const { return gsl::at(system->radius, pos(k)); }
+            [[nodiscard]] std::size_t id(std::size_t k) const { return gsl::at(system->id, pos(k)); }
+        };
 
     } // namespace
 
@@ -71,7 +67,7 @@ namespace soa{
         gsl::index kept = 0; // how many survivors so far = where the next one goes
         gsl::index const n = std::ssize(system.mass);
         for (gsl::index k = 0; k < n; ++k) { // every position, in order
-            if (is_alive(system, k)) {
+            if (not common::is_absorbed(gsl::at(system.mass, k))) { // absorbed particles have mass 0 (shared rule)
                 copy_particle(system, k, kept); // slide the survivor down to the next free spot
                 ++kept;
             }
@@ -89,16 +85,8 @@ namespace soa{
         }();
         auto const pairs = common::find_overlapping_pairs(points, system.radius, par);
         if (pairs.empty()) { return; } // most steps: nothing overlaps
-        { // 2. apply, in (i, j) order; the first pair always merges, so there is always something to remove after
-            common::profile::scoped_timer const timer{common::profile::phase::merge};
-            for (auto const & [i, j] : pairs) {
-                auto const a = gsl::narrow_cast<gsl::index>(i);
-                auto const b = gsl::narrow_cast<gsl::index>(j);
-                if (not is_alive(system, a) or not is_alive(system, b)) { continue; } // one already absorbed: skip
-                merge_pair(system, a, b);
-            }
-        }
+        common::apply_merges(pairs, merge_view{&system}); // 2. apply, in (i, j) order, with the shared rules (same as AOS)
         common::profile::scoped_timer const timer{common::profile::phase::compaction};
-        remove_absorbed(system);
+        remove_absorbed(system); // 3. drop the absorbed particles from all 9 vectors
     }
 }
