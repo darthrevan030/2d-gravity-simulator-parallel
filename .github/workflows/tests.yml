@@ -42,7 +42,67 @@ jobs:
         if: matrix.config == 'release'
         run: scripts/ftest.sh --no-build --full
 
-      # Same cases at 1 and 4 threads under each partitioner: all must give identical output
+      # Same cases, 10K included, at 1 and 4 threads under each partitioner: every configuration
+      # must match the references and give byte-identical output
       - name: Functional tests, thread and partitioner sweep
         if: matrix.config == 'release'
-        run: scripts/ftest.sh --no-build --threads 1,4 --partitioners simple,static,auto
+        run: scripts/ftest.sh --no-build --full --threads 1,4 --partitioners simple,static,auto
+
+  # Byte-for-byte comparison of the outputs with the PR's base branch on the 1K and 10K
+  # references. A difference only warns: intended changes (a new summation order, say) still
+  # merge, but the reviewers see them. tools/compare.py tells whether they stay within 0.001.
+  output-vs-base:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    env:
+      CXX: g++-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: head
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-15 cmake ninja-build libtbb-dev
+
+      - name: Build the PR
+        working-directory: head
+        run: |
+          cmake --preset default
+          cmake --build --preset release --target pargrav-aos pargrav-soa
+
+      # A base branch from before the pargrav-* targets cannot be compared; that only warns
+      - name: Build the base branch
+        id: build-base
+        continue-on-error: true
+        working-directory: base
+        run: |
+          cmake --preset default
+          cmake --build --preset release --target pargrav-aos pargrav-soa
+
+      - name: Compare outputs
+        run: |
+          if [ "${{ steps.build-base.outcome }}" != success ]; then
+            echo "::warning title=Output not compared::the base branch did not build pargrav-aos and pargrav-soa"
+            exit 0
+          fi
+          status=0
+          head/scripts/compare_outputs.sh base/out/build/default head/out/build/default >diff.txt || status=$?
+          cat diff.txt
+          {
+            echo '### Output compared with the base branch'
+            echo '```'
+            cat diff.txt
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 1 ]; then
+            echo "::warning title=Output changed::this PR changes the program's output; see the job summary for which files"
+          elif [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi

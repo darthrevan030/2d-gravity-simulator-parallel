@@ -166,8 +166,12 @@ plots made with `tools/plot.py` and `tools/plot_par.py`, ranking with `tools/bes
 
 `ftest.sh --threads 1,8 --partitioners simple,static,auto` runs every functional case once per
 (threads, partitioner) pair and also checks that all of them give byte-identical output.
-CI (`.github/workflows/`) builds Debug and Release with g++-15 and runs the tests and
-clang-tidy on pull requests.
+`compare_outputs.sh <base build> <new build>` runs two builds (e.g. before and after a change) on
+the 1k and 10k references and reports, file by file, whether the output is byte-identical and,
+if not, whether it still agrees within 0.001.
+CI (`.github/workflows/`) builds Debug and Release with g++-15 and runs the tests (the
+functional ones, 10k included, at 1 and 4 threads under each partitioner) and clang-tidy on pull
+requests. It also builds the PR's base branch and warns if the PR changes the output at all.
 
 ## Design
 
@@ -218,8 +222,8 @@ Life of a particle:
 ├── utcommon/, utaos/, utsoa/   unit tests (GoogleTest), one folder per library/executable
 ├── testutil/      helpers shared by the unit tests
 ├── ftest/         functional tests: cases/ (hand-made) and reference/ (instructor's 1k, 10k)
-├── scripts/       build.sh, utest.sh, ftest.sh, check_coverage.sh, run_perf.sh, run_build_perf.sh,
-│                  run_par_perf.sh, probe_node.sh
+├── scripts/       build.sh, utest.sh, ftest.sh, compare_outputs.sh, check_coverage.sh, run_perf.sh,
+│                  run_build_perf.sh, run_par_perf.sh, probe_node.sh
 ├── tools/         compare.py (output comparison), plot.py, plot_par.py (performance plots),
 │                  best_config.py (parallel configuration ranking)
 ├── input/         example inputs: input1.txt, input1K.txt, input10K.txt
