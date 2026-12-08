@@ -117,7 +117,7 @@ TEST(test_collisions, particles_merge_after_moving_into_each_other) {
       {with_id(make_particle(1.0, 1.0, {50.0, 50.0}, {1.0, 0.0}), 0),
        with_id(make_particle(1.0, 1.0, {53.0, 50.0}, {-1.0, 0.0}), 1)});
   ASSERT_EQ(system.particles().size(), 2U);
-  test::run(system, 1, 1.0, 100.0, 100.0);  // they end up 1 apart, radii sum is 2
+  test::run(system, 1, 1.0, {100.0, 100.0});  // they end up 1 apart, radii sum is 2
   auto const & ps = system.particles();
   ASSERT_EQ(ps.size(), 1U);
   EXPECT_DOUBLE_EQ(ps.at(0).mass, 2.0);

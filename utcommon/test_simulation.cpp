@@ -12,6 +12,7 @@
 #include "particle_record.hpp"
 #include "simulation.hpp"
 
+namespace {
 namespace fake {
 
   // A layout that only records which phases ran, to test the order common:: calls them in
@@ -37,6 +38,7 @@ namespace fake {
   }
 
 }  // namespace fake
+}  // namespace
 
 static_assert(common::simulation_layout<fake::system>);
 

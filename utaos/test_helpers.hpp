@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "enclosure.hpp"
 #include "par_config.hpp"
 #include "particle.hpp"
 #include "particle_system.hpp"
@@ -30,10 +31,10 @@ namespace test {
     return system;
   }
 
-  // `iterations` steps in a width x height box, through the shared step loop
-  inline void run(aos::particle_system & system, std::size_t iterations, double dt, double width,
-                  double height, common::par_config const & par = {}) {
-    common::run_steps(system, common::run_settings{iterations, dt, {width, height}, par});
+  // `iterations` steps in `box`, through the shared step loop, with the default parallel settings
+  inline void run(aos::particle_system & system, std::size_t iterations, double dt,
+                  common::enclosure box) {
+    common::run_steps(system, common::run_settings{iterations, dt, box, common::par_config{}});
   }
 
 }  // namespace test

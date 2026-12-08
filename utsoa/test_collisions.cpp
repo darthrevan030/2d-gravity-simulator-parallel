@@ -1,4 +1,4 @@
-#include "collision_rules.hpp" // common::overlaps, first_absorbs_second, merge_into: the shared rules, for the slow reference scan
+#include "collision_rules.hpp" // common::overlaps, first_absorbs_second: the shared rules, for the slow reference scan
 #include "particle_system.hpp"
 #include <gtest/gtest.h>
 #include <gsl/gsl>
@@ -98,10 +98,13 @@ namespace{
         for (gsl::index i = 0; i < n; ++i) {
             for (gsl::index j = i + 1; j < n; ++j) {
                 if (not common::overlaps(gsl::at(system.x, i) - gsl::at(system.x, j), gsl::at(system.y, i) - gsl::at(system.y, j), gsl::at(system.radius, i), gsl::at(system.radius, j))) { continue; }
-                bool const i_wins = common::first_absorbs_second(gsl::at(system.mass, i), gsl::at(system.radius, i), gsl::at(system.id, i), gsl::at(system.mass, j), gsl::at(system.radius, j), gsl::at(system.id, j));
+                bool const i_wins = common::first_absorbs_second({gsl::at(system.mass, i), gsl::at(system.radius, i), gsl::at(system.id, i)},
+                                                                 {gsl::at(system.mass, j), gsl::at(system.radius, j), gsl::at(system.id, j)});
                 gsl::index const winner = i_wins ? i : j;
                 gsl::index const loser = i_wins ? j : i;
-                common::merge_into(gsl::at(system.mass, winner), gsl::at(system.vx, winner), gsl::at(system.vy, winner), gsl::at(system.mass, loser), gsl::at(system.vx, loser), gsl::at(system.vy, loser));
+                gsl::at(system.mass, winner) += gsl::at(system.mass, loser); // winner gets the loser's mass and velocity
+                gsl::at(system.vx, winner) += gsl::at(system.vx, loser);
+                gsl::at(system.vy, winner) += gsl::at(system.vy, loser);
                 gsl::at(system.mass, loser) = 0.0;
                 soa::remove_absorbed(system);  // remove immediately...
                 return true;                   // ...and restart from the beginning

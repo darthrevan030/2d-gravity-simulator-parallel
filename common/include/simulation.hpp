@@ -16,6 +16,7 @@
 #include "enclosure.hpp"
 #include "par_config.hpp"
 #include "particle_record.hpp"
+#include "profile.hpp"
 #include "progargs.hpp"
 
 // The parts of a run that do not depend on the memory layout: the order of the phases in a step,
@@ -67,7 +68,8 @@ namespace common {
   // The whole program for one layout: check the arguments, read PARGRAV_* and input/input.txt,
   // merge the initial overlaps, write init_config.txt, run the steps, write final_config.txt.
   // `make_system` turns the parsed records into the layout's system. Any error is printed to
-  // stderr as "<name>: <message>" and gives EXIT_FAILURE.
+  // stderr as "<name>: <message>" and gives EXIT_FAILURE. In a profiling build the per-phase
+  // totals are printed to stderr at the end of a successful run.
   template <class MakeSystem>
     requires simulation_layout<
         std::invoke_result_t<MakeSystem const &, std::vector<particle_record>>>
@@ -85,6 +87,7 @@ namespace common {
       write_output_file("init_config.txt", to_records(system), run);
       run_steps(system, run);
       write_output_file("final_config.txt", to_records(system), run);
+      if constexpr (profile::enabled) { profile::run_totals().print(std::cerr); }
       return EXIT_SUCCESS;
     } catch (std::exception const & e) {
       std::cerr << name << ": " << e.what() << '\n';

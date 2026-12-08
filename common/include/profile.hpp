@@ -9,6 +9,7 @@
 
 // Per-phase timers for the Amdahl analysis. Built only with -DPARGRAV_PROFILE (CMake option
 // PARGRAV_PROFILE=ON); otherwise `scoped_timer` does nothing and nothing is printed.
+// common::run_program prints the totals to stderr when the run has finished.
 namespace common::profile {
 
 #ifdef PARGRAV_PROFILE
@@ -35,7 +36,7 @@ namespace common::profile {
     std::array<std::size_t, phase_count> calls_{};
   };
 
-  // The totals for the whole run, printed to stderr when the program exits.
+  // The totals for the whole run.
   // Not thread-safe: time only code that runs on the main thread (around a whole par_for).
   [[nodiscard]] totals & run_totals();
 
@@ -59,7 +60,7 @@ namespace common::profile {
 
   private:
     phase which_;
-    std::chrono::steady_clock::time_point start_{};
+    std::chrono::steady_clock::time_point start_;  // its default constructor sets it to zero
   };
 
 }  // namespace common::profile

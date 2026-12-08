@@ -56,7 +56,7 @@ namespace common {
 
   par_config par_config_from_env() {
     return par_config_from_env([](std::string const & name) -> std::optional<std::string> {
-      // NOLINTNEXTLINE(concurrency-mt-unsafe): read once in main, before TBB starts any thread
+      // getenv is not thread-safe; this runs once in main, before TBB starts any thread
       char const * const value = std::getenv(name.c_str());
       if (value == nullptr) { return std::nullopt; }
       return std::string{value};

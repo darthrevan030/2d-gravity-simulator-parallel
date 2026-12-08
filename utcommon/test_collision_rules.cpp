@@ -58,45 +58,48 @@ TEST(CollisionRules, OverlapsIsSymmetric) {
 
 TEST(CollisionRules, FirstAbsorbsSecondMassPriority) {
   // Larger mass wins even with smaller radius and higher ID
-  EXPECT_TRUE(common::first_absorbs_second(10.0, 1.0, 99, 5.0, 50.0, 0));
-  EXPECT_FALSE(common::first_absorbs_second(5.0, 50.0, 0, 10.0, 1.0, 99));
+  EXPECT_TRUE(common::first_absorbs_second({10.0, 1.0, 99}, {5.0, 50.0, 0}));
+  EXPECT_FALSE(common::first_absorbs_second({5.0, 50.0, 0}, {10.0, 1.0, 99}));
 }
 
 TEST(CollisionRules, FirstAbsorbsSecondRadiusTieBreaker) {
   // Equal mass -> larger radius wins even with higher ID
-  EXPECT_TRUE(common::first_absorbs_second(10.0, 4.0, 99, 10.0, 2.0, 0));
-  EXPECT_FALSE(common::first_absorbs_second(10.0, 2.0, 0, 10.0, 4.0, 99));
+  EXPECT_TRUE(common::first_absorbs_second({10.0, 4.0, 99}, {10.0, 2.0, 0}));
+  EXPECT_FALSE(common::first_absorbs_second({10.0, 2.0, 0}, {10.0, 4.0, 99}));
 }
 
 TEST(CollisionRules, FirstAbsorbsSecondIdTieBreaker) {
   // Equal mass and equal radius -> lower ID wins
-  EXPECT_TRUE(common::first_absorbs_second(10.0, 2.0, 1, 10.0, 2.0, 2));
-  EXPECT_FALSE(common::first_absorbs_second(10.0, 2.0, 2, 10.0, 2.0, 1));
+  EXPECT_TRUE(common::first_absorbs_second({10.0, 2.0, 1}, {10.0, 2.0, 2}));
+  EXPECT_FALSE(common::first_absorbs_second({10.0, 2.0, 2}, {10.0, 2.0, 1}));
 
   // Identical ID (self-comparison edge case) -> returns false
-  EXPECT_FALSE(common::first_absorbs_second(10.0, 2.0, 5, 10.0, 2.0, 5));
+  EXPECT_FALSE(common::first_absorbs_second({10.0, 2.0, 5}, {10.0, 2.0, 5}));
 }
 
 TEST(CollisionRules, FirstAbsorbsSecondIsSymmetric) {
   // For two different particles exactly one of them wins, at every tie-break level
-  EXPECT_NE(common::first_absorbs_second(10.0, 1.0, 9, 5.0, 2.0, 0),
-            common::first_absorbs_second(5.0, 2.0, 0, 10.0, 1.0, 9));
-  EXPECT_NE(common::first_absorbs_second(10.0, 4.0, 9, 10.0, 2.0, 0),
-            common::first_absorbs_second(10.0, 2.0, 0, 10.0, 4.0, 9));
-  EXPECT_NE(common::first_absorbs_second(10.0, 2.0, 1, 10.0, 2.0, 2),
-            common::first_absorbs_second(10.0, 2.0, 2, 10.0, 2.0, 1));
+  EXPECT_NE(common::first_absorbs_second({10.0, 1.0, 9}, {5.0, 2.0, 0}),
+            common::first_absorbs_second({5.0, 2.0, 0}, {10.0, 1.0, 9}));
+  EXPECT_NE(common::first_absorbs_second({10.0, 4.0, 9}, {10.0, 2.0, 0}),
+            common::first_absorbs_second({10.0, 2.0, 0}, {10.0, 4.0, 9}));
+  EXPECT_NE(common::first_absorbs_second({10.0, 2.0, 1}, {10.0, 2.0, 2}),
+            common::first_absorbs_second({10.0, 2.0, 2}, {10.0, 2.0, 1}));
 }
 
 TEST(CollisionRules, MergeInto) {
-  double mass_dst = 12.5;
-  double vx_dst   = 3.0;
-  double vy_dst   = -2.5;
+  std::vector<body> bodies{
+    {12.5, 1.0, 0,  3.0, -2.5},
+    { 7.5, 4.0, 1, -1.5,  4.0}
+  };
 
-  common::merge_into(mass_dst, vx_dst, vy_dst, 7.5, -1.5, 4.0);
+  common::merge_into(body_view{bodies}, 0, 1);
 
-  EXPECT_DOUBLE_EQ(mass_dst, 20.0);
-  EXPECT_DOUBLE_EQ(vx_dst, 1.5);
-  EXPECT_DOUBLE_EQ(vy_dst, 1.5);
+  EXPECT_DOUBLE_EQ(bodies.at(0).mass, 20.0);
+  EXPECT_DOUBLE_EQ(bodies.at(0).vx, 1.5);
+  EXPECT_DOUBLE_EQ(bodies.at(0).vy, 1.5);
+  EXPECT_DOUBLE_EQ(bodies.at(0).radius, 1.0);  // the winner keeps its own radius
+  EXPECT_DOUBLE_EQ(bodies.at(1).mass, 7.5);    // the loser is left as it is
 }
 
 TEST(CollisionRules, IsAbsorbed) {

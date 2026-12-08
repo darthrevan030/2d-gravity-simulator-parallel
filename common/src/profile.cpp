@@ -3,9 +3,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
-#include <exception>
 #include <format>
-#include <iostream>
 #include <ostream>
 #include <string_view>
 
@@ -15,25 +13,6 @@ namespace common::profile {
 
     constexpr std::array<std::string_view, phase_count> phase_names{
       "gravity", "move", "grid", "detection", "merge", "compaction"};
-
-    // Holds the run's totals and prints them when static objects are destroyed at exit.
-    struct printed_at_exit {
-      totals data;
-
-      printed_at_exit()                                    = default;
-      printed_at_exit(printed_at_exit const &)             = delete;
-      printed_at_exit & operator=(printed_at_exit const &) = delete;
-      printed_at_exit(printed_at_exit &&)                  = delete;
-      printed_at_exit & operator=(printed_at_exit &&)      = delete;
-
-      ~printed_at_exit() {
-        try {
-          data.print(std::cerr);
-          // NOLINTNEXTLINE(bugprone-empty-catch): the program is exiting, nowhere left to report it
-        } catch (std::exception const &) {
-        }
-      }
-    };
 
   }  // namespace
 
@@ -53,8 +32,8 @@ namespace common::profile {
   }
 
   totals & run_totals() {
-    static printed_at_exit instance;
-    return instance.data;
+    static totals instance;
+    return instance;
   }
 
 }  // namespace common::profile

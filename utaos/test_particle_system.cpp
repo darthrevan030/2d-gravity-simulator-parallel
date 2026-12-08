@@ -46,7 +46,7 @@ TEST(test_particle_system, initial_pass_merges_overlapping_particles) {
 
 TEST(test_particle_system, zero_iterations_changes_nothing) {
   auto system = test::make_system({make_particle(1.0, 1.0, {20.0, 30.0}, {4.0, 5.0})});
-  test::run(system, 0, 0.5, 100.0, 100.0);
+  test::run(system, 0, 0.5, {100.0, 100.0});
   auto const & ps = system.particles();
   ASSERT_EQ(ps.size(), 1U);
   EXPECT_DOUBLE_EQ(ps.at(0).pos.x, 20.0);
@@ -58,6 +58,6 @@ TEST(test_particle_system, zero_iterations_changes_nothing) {
 TEST(test_particle_system, particles_returns_stable_view) {
   auto system = test::make_system({make_particle(1.0, 1.0, {20.0, 30.0})});
   auto const * before = &system.particles();
-  test::run(system, 3, 0.1, 100.0, 100.0);
+  test::run(system, 3, 0.1, {100.0, 100.0});
   EXPECT_EQ(before, &system.particles());
 }

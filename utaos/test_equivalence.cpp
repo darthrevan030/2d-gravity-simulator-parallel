@@ -10,6 +10,7 @@
 #include "particle_system.hpp"
 #include "reference_sim.hpp"
 #include "scenarios.hpp"
+#include "simulation.hpp"
 #include "test_helpers.hpp"
 
 namespace {
@@ -40,7 +41,7 @@ namespace {
 
     auto const thread_cap = common::limit_threads(par);  // at most par.threads until we return
     auto system           = test::make_system(to_aos(s.bodies), par);
-    test::run(system, s.iterations, s.dt, s.width, s.height, par);
+    common::run_steps(system, common::run_settings{s.iterations, s.dt, {s.width, s.height}, par});
     auto const & actual = system.particles();
 
     EXPECT_EQ(actual.size(), expected.size());
@@ -60,7 +61,7 @@ namespace {
   [[nodiscard]] std::vector<aos::particle> run_with(testutil::scenario const & s, common::par_config const & par) {
     auto const thread_cap = common::limit_threads(par);  // at most par.threads until we return
     auto system           = test::make_system(to_aos(s.bodies), par);
-    test::run(system, s.iterations, s.dt, s.width, s.height, par);
+    common::run_steps(system, common::run_settings{s.iterations, s.dt, {s.width, s.height}, par});
     return system.particles();
   }
 
