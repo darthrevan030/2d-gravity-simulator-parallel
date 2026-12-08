@@ -38,18 +38,21 @@ namespace {
   }
 
   [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> brute_force_pairs(
-      std::span<common::point const> centres, std::span<double const> radii) {
-    std::vector<std::pair<std::size_t, std::size_t>> expected;
-    for (std::size_t i = 0; i < centres.size(); ++i) {
-      for (std::size_t j = i + 1; j < centres.size(); ++j) {
-        if (common::checkcollision(centres[i], radii[i], centres[j], radii[j])) {
-          expected.emplace_back(i, j);
-        }
+    std::span<common::point const> centres, std::span<double const> radii) {
+  std::vector<std::pair<std::size_t, std::size_t>> expected;
+  for (std::size_t i = 0; i < centres.size(); ++i) {
+    auto const ci = centres.subspan(i, 1).front();
+    double const ri = radii.subspan(i, 1).front();
+    for (std::size_t j = i + 1; j < centres.size(); ++j) {
+      auto const cj = centres.subspan(j, 1).front();
+      double const rj = radii.subspan(j, 1).front();
+      if (common::checkcollision(ci, ri, cj, rj)) {
+        expected.emplace_back(i, j);
       }
     }
-    return expected;
   }
-
+  return expected;
+}
 }  // namespace
 
 TEST(CollisionGrid, FindsEveryOverlappingLaterParticle) {
@@ -120,12 +123,12 @@ TEST(FindOverlappingPairs, EmptyAndSingleParticleReturnEmpty) {
 
 TEST(FindOverlappingPairs, MatchesBruteForceOnSeededSets) {
   common::par_config const par{};
-  constexpr int num_seeds         = 50;
-  constexpr double two_pi         = 6.28318530717958647692;
+  constexpr int num_seeds = 50;
+  constexpr double two_pi = 6.28318530717958647692;
   std::size_t total_pairs_checked = 0;
 
   for (int seed = 1; seed <= num_seeds; ++seed) {
-    std::mt19937_64 rng(static_cast<std::uint64_t>(seed) * 104'729ULL);
+    std::mt19937_64 rng(static_cast<std::uint64_t>(seed) * 104729ULL);
     std::uniform_int_distribution<std::size_t> n_dist(2, 500);
     std::size_t const n = n_dist(rng);
 
@@ -142,8 +145,8 @@ TEST(FindOverlappingPairs, MatchesBruteForceOnSeededSets) {
     std::vector<common::point> centres(n);
     std::vector<double> radii(n);
     for (std::size_t i = 0; i < n; ++i) {
-      centres[i] = common::point{.x = pos_dist(rng), .y = pos_dist(rng)};
-      radii[i]   = rad_dist(rng);
+      centres.at(i) = common::point{.x = pos_dist(rng), .y = pos_dist(rng)};
+      radii.at(i) = rad_dist(rng);
     }
 
     // Place several pairs just inside and just outside r_i + r_j (touching boundary)
@@ -152,12 +155,12 @@ TEST(FindOverlappingPairs, MatchesBruteForceOnSeededSets) {
     for (std::size_t k = 0; k + 1 < 2 * touch_count; k += 2) {
       double const theta = angle_dist(rng);
       double const delta = (k % 4 == 0) ? -1e-9 : 1e-9;
-      double const dist  = radii[k] + radii[k + 1] + delta;
-      centres[k + 1].x   = centres[k].x + dist * std::cos(theta);
-      centres[k + 1].y   = centres[k].y + dist * std::sin(theta);
+      double const dist = radii.at(k) + radii.at(k + 1) + delta;
+      centres.at(k + 1).x = centres.at(k).x + dist * std::cos(theta);
+      centres.at(k + 1).y = centres.at(k).y + dist * std::sin(theta);
     }
 
-    auto actual   = common::find_overlapping_pairs(centres, radii, par);
+    auto actual = common::find_overlapping_pairs(centres, radii, par);
     auto expected = brute_force_pairs(centres, radii);
 
     std::ranges::sort(actual);
@@ -168,4 +171,5 @@ TEST(FindOverlappingPairs, MatchesBruteForceOnSeededSets) {
   }
 
   EXPECT_GT(total_pairs_checked, 0U);
+}
 }
