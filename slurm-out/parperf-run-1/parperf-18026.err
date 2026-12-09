@@ -1,0 +1,10 @@
+  aos simple threads=128 grain=1024/default/default 1k rep 1/5     1.028 s     190.24 J   185.13 W
+  aos simple threads=128 grain=1024/default/default 1k rep 2/5     0.988 s     121.76 J   123.19 W
+  aos simple threads=128 grain=1024/default/default 1k rep 3/5     0.996 s     123.29 J   123.76 W
+  aos simple threads=128 grain=1024/default/default 1k rep 4/5     0.993 s     123.84 J   124.67 W
+  aos simple threads=128 grain=1024/default/default 1k rep 5/5     1.019 s     123.90 J   121.60 W
+  aos simple threads=128 grain=1024/default/default 10k rep 1/5     4.468 s     469.98 J   105.19 W
+  aos simple threads=128 grain=1024/default/default 10k rep 2/5     4.403 s     463.74 J   105.32 W
+  aos simple threads=128 grain=1024/default/default 10k rep 3/5     4.414 s     464.63 J   105.26 W
+  aos simple threads=128 grain=1024/default/default 10k rep 4/5     4.403 s     463.11 J   105.18 W
+  aos simple threads=128 grain=1024/default/default 10k rep 5/5     4.378 s     461.02 J   105.30 W

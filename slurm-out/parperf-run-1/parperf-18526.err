@@ -1,0 +1,10 @@
+  soa auto threads=128 grain=16/default/default 1k     rep 1/5     0.149 s      32.39 J   218.09 W
+  soa auto threads=128 grain=16/default/default 1k     rep 2/5     0.161 s      42.67 J   264.39 W
+  soa auto threads=128 grain=16/default/default 1k     rep 3/5     0.150 s      39.96 J   267.15 W
+  soa auto threads=128 grain=16/default/default 1k     rep 4/5     0.160 s      39.65 J   248.56 W
+  soa auto threads=128 grain=16/default/default 1k     rep 5/5     0.158 s      42.00 J   265.17 W
+  soa auto threads=128 grain=16/default/default 10k    rep 1/5     0.451 s     123.30 J   273.68 W
+  soa auto threads=128 grain=16/default/default 10k    rep 2/5     0.449 s     122.73 J   273.38 W
+  soa auto threads=128 grain=16/default/default 10k    rep 3/5     0.460 s     128.01 J   278.35 W
+  soa auto threads=128 grain=16/default/default 10k    rep 4/5     0.481 s     122.66 J   255.24 W
+  soa auto threads=128 grain=16/default/default 10k    rep 5/5     0.447 s     123.43 J   276.13 W

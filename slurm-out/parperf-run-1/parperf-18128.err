@@ -1,0 +1,10 @@
+  aos static threads=64 grain=1024/default/default 1k  rep 1/5     0.723 s     104.81 J   144.95 W
+  aos static threads=64 grain=1024/default/default 1k  rep 2/5     0.867 s     118.52 J   136.64 W
+  aos static threads=64 grain=1024/default/default 1k  rep 3/5     0.858 s     120.69 J   140.67 W
+  aos static threads=64 grain=1024/default/default 1k  rep 4/5     0.843 s     104.03 J   123.44 W
+  aos static threads=64 grain=1024/default/default 1k  rep 5/5     0.695 s     149.81 J   215.66 W
+  aos static threads=64 grain=1024/default/default 10k rep 1/5     3.830 s     407.25 J   106.34 W
+  aos static threads=64 grain=1024/default/default 10k rep 2/5     3.694 s     395.45 J   107.04 W
+  aos static threads=64 grain=1024/default/default 10k rep 3/5     3.768 s     401.06 J   106.45 W
+  aos static threads=64 grain=1024/default/default 10k rep 4/5     3.767 s     400.25 J   106.24 W
+  aos static threads=64 grain=1024/default/default 10k rep 5/5     3.800 s     404.08 J   106.33 W

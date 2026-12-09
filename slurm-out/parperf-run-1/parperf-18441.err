@@ -1,0 +1,10 @@
+  soa static threads=256 grain=4/default/default 1k    rep 1/5     0.165 s      29.75 J   180.52 W
+  soa static threads=256 grain=4/default/default 1k    rep 2/5     0.147 s      36.38 J   248.01 W
+  soa static threads=256 grain=4/default/default 1k    rep 3/5     0.151 s      36.01 J   237.98 W
+  soa static threads=256 grain=4/default/default 1k    rep 4/5     0.140 s      34.34 J   246.11 W
+  soa static threads=256 grain=4/default/default 1k    rep 5/5     0.104 s      27.41 J   264.24 W
+  soa static threads=256 grain=4/default/default 10k   rep 1/5     0.451 s     127.47 J   282.70 W
+  soa static threads=256 grain=4/default/default 10k   rep 2/5     0.468 s     124.78 J   266.80 W
+  soa static threads=256 grain=4/default/default 10k   rep 3/5     0.444 s     122.97 J   276.68 W
+  soa static threads=256 grain=4/default/default 10k   rep 4/5     0.467 s     130.42 J   279.46 W
+  soa static threads=256 grain=4/default/default 10k   rep 5/5     0.467 s     129.36 J   277.03 W
