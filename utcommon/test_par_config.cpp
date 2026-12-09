@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <oneapi/tbb/global_control.h>
+#include <oneapi/tbb/info.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -35,7 +37,9 @@ par_config from_vars(std::map<std::string, std::string> const & vars) {
 }
 
 void expect_defaults(par_config const & cfg) {
-  EXPECT_EQ(cfg.threads, 0U);
+  EXPECT_GE(cfg.threads, 1U);
+  EXPECT_LE(cfg.threads, 56U);
+  EXPECT_LE(cfg.threads, static_cast<std::size_t>(std::max(1, tbb::info::default_concurrency())));
   EXPECT_EQ(cfg.partitioner, partitioner_kind::simple);
   EXPECT_EQ(cfg.grain_force, 1U);
   EXPECT_EQ(cfg.grain_move, 256U);
@@ -68,7 +72,7 @@ TEST(ParConfigFromEnv, ReadsEachPartitionerName) {
 TEST(ParConfigFromEnv, OneVariableLeavesTheOthersAtTheirDefaults) {
   auto const cfg = from_vars({{"PARGRAV_GRAIN_MOVE", "32"}});
   EXPECT_EQ(cfg.grain_move, 32U);
-  EXPECT_EQ(cfg.threads, 0U);
+  EXPECT_EQ(cfg.threads, default_threads());
   EXPECT_EQ(cfg.partitioner, partitioner_kind::simple);
   EXPECT_EQ(cfg.grain_force, 1U);
   EXPECT_EQ(cfg.grain_collide, 256U);

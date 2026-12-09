@@ -136,7 +136,7 @@ program stops with an error.
 
 | Variable | Values | Default |
 |---|---|---|
-| `PARGRAV_THREADS` | maximum number of threads (`tbb::global_control`) | TBB default (all cores) |
+| `PARGRAV_THREADS` | maximum number of threads (`tbb::global_control`) | 56 (the physical cores of an avignon `stan` node), or fewer if the machine has fewer |
 | `PARGRAV_PARTITIONER` | `simple`, `static` or `auto` | `simple` |
 | `PARGRAV_GRAIN_FORCE` | grain size of the gravity loop | 1 |
 | `PARGRAV_GRAIN_MOVE` | grain size of the move and walls loop | 256 |

@@ -3,9 +3,11 @@
 
 #include <oneapi/tbb/blocked_range.h>
 #include <oneapi/tbb/global_control.h>
+#include <oneapi/tbb/info.h>
 #include <oneapi/tbb/parallel_for.h>
 #include <oneapi/tbb/partitioner.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -16,13 +18,21 @@ namespace common {
 /// Which TBB partitioner `par_for` uses to split a range.
 enum class partitioner_kind { simple, static_, auto_ };
 
+/// The shipped thread count: the physical cores of an avignon `stan` node, where the full sweep
+/// (perf/results/project-2/post-parallelisation) was fastest and used the least energy; more threads
+/// (the SMT siblings) only add power. Never more than TBB would use by default, which follows the
+/// CPUs the job was given (Slurm, affinity), so a small allocation is not oversubscribed.
+[[nodiscard]] inline std::size_t default_threads() {
+  return std::min<std::size_t>(56, static_cast<std::size_t>(std::max(1, tbb::info::default_concurrency())));
+}
+
 /// Parallel tuning knobs shared by both layouts. A thread count of 0 means the TBB default.
-/// The partitioner and `grain_force` defaults are the best configuration of the full sweep (SOA,
-/// `simple`, grain 1; perf/results/project-2/post-parallelisation). All grain sizes must be at least 1. A gravity row is O(n) work, so its grain stays at 1; a move
+/// The defaults are the best configuration of the full sweep (SOA, `simple`, 56 threads, grain 1),
+/// so the program runs at its best with no PARGRAV_* variable set. All grain sizes must be at least 1. A gravity row is O(n) work, so its grain stays at 1; a move
 /// or collision-detection row is a few nanoseconds, so smaller chunks than 256 cost more to
 /// schedule than they save (measured on 1K and 10K particles: 1K gets faster, 10K is unchanged).
 struct par_config {
-  std::size_t threads = 0;
+  std::size_t threads = default_threads();
   partitioner_kind partitioner = partitioner_kind::simple;
   std::size_t grain_force = 1;
   std::size_t grain_move = 256;
