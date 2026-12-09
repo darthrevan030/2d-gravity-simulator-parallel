@@ -1,0 +1,5 @@
+tag,impl,scenario,n,iterations,reps,time_s,time_rsd_pct,energy_j,energy_rsd_pct,power_w,final_objects
+seq-stan,aos,reference,1000,500,5,0.603031,8.45,86.4480,2.85,143.356,478
+seq-stan,soa,reference,1000,500,5,0.359358,2.50,61.4700,4.09,171.055,478
+seq-stan,aos,reference,10000,100,5,6.902008,0.23,1281.5080,0.51,185.672,3623
+seq-stan,soa,reference,10000,100,5,3.680629,0.24,677.8920,0.51,184.178,3623
