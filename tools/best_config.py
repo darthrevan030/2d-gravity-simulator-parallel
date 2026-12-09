@@ -9,14 +9,15 @@ Usage:
 
 A configuration is (layout, partitioner, threads, grain_force, grain_move, grain_collide).
 For each input (1k, 10k) the configurations are ranked by the objective: time_s, energy_j, or
-EDP = energy x time (default; time and energy are graded separately and EDP balances them).
+EDP = energy x time (time is the default; time and energy are graded separately and EDP balances them).
 Then the configurations measured on every input are ranked together by the geometric mean of
 value / best value on that input, so one default setting can be chosen for both. A "=" marks a
 configuration that is within 2 standard errors of the best one, i.e. not a real difference.
 
 Runs that are left out of the ranking, and counted in the output:
   - final_objects different from the usual value for that input: a setting changed the result
-  - a standard error of the objective above --max-sem percent (default 5; 0 keeps everything)
+  - a standard error of the objective above --max-sem percent (default 0, which keeps everything;
+    short runs are noisy, so a cutoff drops most of them and biases the ranking)
 A "nt" grain is stored as the number it resolved to (n / threads), which differs between
 inputs, so such configurations are only ranked together when the numbers happen to match.
 """
@@ -90,10 +91,10 @@ def tied(v1, e1, v2, e2):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("csv", nargs="+", type=Path)
-    ap.add_argument("--objective", choices=OBJECTIVES, default="edp")
+    ap.add_argument("--objective", choices=OBJECTIVES, default="time")
     ap.add_argument("--top", type=int, default=10, help="rows to print per ranking (default 10)")
     ap.add_argument("--layout", help="only this layout (aos, soa)")
-    ap.add_argument("--max-sem", type=float, default=5.0,
+    ap.add_argument("--max-sem", type=float, default=0.0,
                     help="leave out runs whose objective has a standard error above this percent (0: keep all)")
     ap.add_argument("-o", "--output", type=Path, help="write the overall ranking to this CSV")
     args = ap.parse_args()
