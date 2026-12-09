@@ -53,7 +53,11 @@ except ImportError:
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.colors import LogNorm  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
+from matplotlib.ticker import FuncFormatter, LogLocator, NullLocator  # noqa: E402
+
+plt.rcParams.update({"axes.titlesize": 11, "axes.labelsize": 10, "xtick.labelsize": 9, "ytick.labelsize": 9})
 
 # One fixed colour per series and one marker per layout, so every figure in the
 # report uses the same style for the same thing.
@@ -61,9 +65,28 @@ COLOURS = {"auto": "#1f77b4", "simple": "#d62728", "static": "#2ca02c", "default
 MARKERS = {"aos": "o", "soa": "s"}
 LINESTYLES = {"aos": "-", "soa": "--"}
 
+# stan node (perf/results/node-info.txt): the thread plots mark where the physical cores and the
+# SMT siblings end
+NODE_MARKS = {56: "56 cores", 112: "112 SMT"}
+
 GRAIN_AXES = ("force", "move", "collide")
 # For each axis, the other grains that must be at their default for a run to belong to it
 OTHER_AXES = {"force": ("move", "collide"), "move": ("collide",), "collide": ("move",)}
+
+
+def plain_log_axis(axis):
+    """Log axis with ticks at 1, 2 and 5 times a power of ten, written as plain numbers."""
+    axis.set_major_locator(LogLocator(base=10, subs=(1, 2, 5)))
+    axis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    axis.set_minor_locator(NullLocator())
+
+
+def nice_ticks(low, high):
+    """1, 2, 3 and 5 times a power of ten inside [low, high]."""
+    ticks = []
+    for exponent in range(math.floor(math.log10(low)) - 1, math.ceil(math.log10(high)) + 1):
+        ticks += [m * 10.0 ** exponent for m in (1, 2, 3, 5) if low <= m * 10.0 ** exponent <= high]
+    return ticks
 
 
 def grain_value(text):
@@ -164,40 +187,54 @@ def thread_plots(case, groups, outdir, grain):
     if len(all_threads) < 2 and not default:
         return
     for metric, (ylabel, logy) in PLOTS.items():
-        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        fig, ax = plt.subplots(figsize=(8.0, 4.4))
         drawn = False
+        has_default = False
+        peak = 0.0
         for (impl, part), pts in series.items():
             pts = [p for p in pts if metric in p]
             if pts:
                 ax.errorbar([p["threads"] for p in pts], [p[metric] for p in pts],
-                            yerr=[p[metric + "_err"] for p in pts], capsize=3,
+                            yerr=[p[metric + "_err"] for p in pts], capsize=3, markersize=5,
                             color=COLOURS.get(part), marker=MARKERS.get(impl, "^"),
                             linestyle=LINESTYLES.get(impl, ":"), label=f"{impl.upper()} {part}")
+                peak = max(peak, *(p[metric] for p in pts))
                 drawn = True
             if metric in default.get((impl, part), {}):
-                ax.axhline(default[(impl, part)][metric], color=COLOURS.get(part), linewidth=1,
-                           linestyle="-.", label=f"{impl.upper()} {part}, TBB default")
-                drawn = True
+                ax.axhline(default[(impl, part)][metric], color=COLOURS.get(part), linewidth=0.8,
+                           alpha=0.6, linestyle="-.")
+                peak = max(peak, default[(impl, part)][metric])
+                has_default = drawn = True
         if not drawn:
             plt.close(fig)
             continue
+        if has_default:  # one legend entry for all the TBB-default lines (their colour is the partitioner's)
+            ax.add_line(Line2D([], [], color="0.4", linewidth=0.8, linestyle="-.", label="TBB default threads"))
         if metric == "speedup" and all_threads:
             ax.plot(all_threads, all_threads, color="black", linewidth=0.8, linestyle=":", label="ideal")
+            ax.set_ylim(0.8, 2.5 * peak)  # the ideal line would otherwise squash the measured curves
         if metric == "efficiency":
             ax.axhline(1.0, color="black", linewidth=0.8, linestyle=":")
             ax.set_ylim(bottom=0)
         if all_threads:
             ax.set_xscale("log", base=2)
-            ax.set_xticks(all_threads, [str(t) for t in all_threads])
+            ax.xaxis.set_minor_locator(NullLocator())
+            powers = [t for t in all_threads if t & (t - 1) == 0]
+            ax.set_xticks(powers, [str(t) for t in powers])
+            for t, text in NODE_MARKS.items():
+                if t in all_threads:
+                    ax.axvline(t, color="0.7", linewidth=0.8, linestyle=":", zorder=0)
+                    ax.text(t, 1.01, text, transform=ax.get_xaxis_transform(), ha="center", va="bottom",
+                            fontsize=7, color="0.4")
         if logy:
             ax.set_yscale("log")
+            plain_log_axis(ax.yaxis)
         ax.set_xlabel("Threads")
         ax.set_ylabel(ylabel)
-        ax.set_title(f"{case}: {ylabel.split(' (')[0].lower()}")
+        ax.set_title(f"{case.replace('_', ' ')}: {ylabel.split(' (')[0].lower()}", pad=16)
         ax.grid(True, which="major", alpha=0.3)
-        ax.legend(fontsize=8)
-        fig.tight_layout()
-        fig.savefig(outdir / f"{case}_{metric}.png", dpi=150)
+        ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False)
+        fig.savefig(outdir / f"{case}_{metric}.png", dpi=150, bbox_inches="tight")
         plt.close(fig)
 
 
@@ -213,7 +250,10 @@ def grain_plots(case, groups, outdir, axis):
         for r in rows:
             by_t[r["threads"]].append(r)
         grains = sorted({r["grain"] for r in rows if r["grain"]})
-        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        # label only the grains most thread counts share; "n / threads" gives every thread count
+        # its own value, and labelling all of them makes the axis unreadable
+        shared = [g for g in grains if sum(any(r["grain"] == g for r in by_t[t]) for t in by_t) * 2 >= len(by_t)]
+        fig, ax = plt.subplots(figsize=(8.0, 4.4))
         cmap = plt.get_cmap("viridis", max(len(by_t), 2))
         for k, t in enumerate(sorted(by_t, key=lambda t: (t is None, t or 0))):
             pts = sorted((r for r in by_t[t] if r["grain"]), key=lambda r: r["grain"])
@@ -229,15 +269,16 @@ def grain_plots(case, groups, outdir, axis):
                            label=label or f"{thread_label(t)} threads, default grain")
         if grains:
             ax.set_xscale("log", base=2)
-            ax.set_xticks(grains, [str(g) for g in grains], rotation=45, fontsize=7)
+            ax.xaxis.set_minor_locator(NullLocator())
+            ax.set_xticks(shared, [str(g) for g in shared])
         ax.set_yscale("log")
+        plain_log_axis(ax.yaxis)
         ax.set_xlabel(f"grain_{axis}")
         ax.set_ylabel("Execution time (s)")
-        ax.set_title(f"{case}: grain_{axis}, {impl.upper()} {part}")
+        ax.set_title(f"{case.replace('_', ' ')}: grain_{axis}, {impl.upper()} {part}")
         ax.grid(True, alpha=0.3)
-        ax.legend(fontsize=7, ncol=2, loc="upper left", bbox_to_anchor=(1.01, 1))
-        fig.tight_layout()
-        fig.savefig(outdir / f"{case}_grain-{axis}_{impl}_{part}.png", dpi=150)
+        ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False)
+        fig.savefig(outdir / f"{case}_grain-{axis}_{impl}_{part}.png", dpi=150, bbox_inches="tight")
         plt.close(fig)
 
 
@@ -256,14 +297,14 @@ def heatmaps(case, groups, outdir, axis):
                          default=math.nan) for g in grains] for part in parts]
             values = [v for row in grid for v in row if not math.isnan(v)]
             norm = LogNorm(vmin=min(values), vmax=max(values) * 1.0001)
-            fig, ax = plt.subplots(figsize=(1.0 + 0.8 * len(grains), 1.2 + 0.6 * len(parts)))
+            fig, ax = plt.subplots(figsize=(2.2 + 0.95 * len(grains), 1.8 + 0.7 * len(parts)))
             image = ax.imshow(grid, aspect="auto", cmap="viridis_r", norm=norm)
             best = min(values)
             for i, row in enumerate(grid):
                 for j, v in enumerate(row):
                     if math.isnan(v):
                         continue
-                    ax.text(j, i, f"{v:.3g}", ha="center", va="center", fontsize=7,
+                    ax.text(j, i, f"{v:.3g}", ha="center", va="center", fontsize=9,
                             color="white" if norm(v) > 0.55 else "black",
                             fontweight="bold" if v == best else "normal")
                     if v == best:
@@ -292,7 +333,7 @@ def main():
 
     cases = defaultdict(list)
     for r in rows:
-        stage = f"stage{r['stage']}_" if r["stage"] else ""
+        stage = ("full-sweep_" if r["stage"] == "full" else f"stage{r['stage']}_") if r["stage"] else ""
         cases[f"{stage}{r['scenario']}"].append(r)
     for case, case_rows in sorted(cases.items()):
         objects = {r["objects"] for r in case_rows if r["objects"]}

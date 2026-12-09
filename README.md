@@ -43,8 +43,10 @@ Intel oneTBB is not downloaded: install it first (`find_package(TBB REQUIRED)` f
 |---|---|
 | macOS | `brew install tbb` |
 | Ubuntu, WSL, CI | `sudo apt install -y libtbb-dev` |
-Python 3 is needed for `tools/compare.py` (used by the functional tests); matplotlib
-is needed only for `tools/plot.py`.
+
+Python 3 is needed for `tools/compare.py` (used by the functional tests), `tools/best_config.py` and
+`tools/amdahl_fit.py` (standard library only); matplotlib is needed only for the plotting tools
+(`tools/plot.py`, `tools/plot_par.py`, ...).
 
 ## Build
 
@@ -145,6 +147,8 @@ Configuring with `-DPARGRAV_PROFILE=ON` (off by default, never in the delivered 
 per-phase timers. After a successful run the program prints one line per phase to stderr:
 `profile <phase> <seconds> <calls>`, for `gravity`, `move`, `grid`, `detection`, `merge` and
 `compaction`. Use a separate build directory so the normal binaries stay untimed.
+`scripts/run_profile.sh` does this on a cluster node: it builds `out/build/profile` and runs both
+layouts over the thread counts and inputs, writing one CSV row per run and phase.
 
 ## Test
 
@@ -168,8 +172,8 @@ directory whose `input/input.txt` is the case's `input.txt`, then compare the ou
 The helper scripts are in `scripts/` and are not needed to build or run:
 `utest.sh`, `ftest.sh` (all functional cases plus error cases), `check_coverage.sh`
 (coverage), and `build.sh`, `run_perf.sh`, `run_build_perf.sh`, `run_par_perf.sh`,
-`probe_node.sh` (slurm jobs for the avignon cluster; measurements are in `perf/results/`,
-plots made with `tools/plot.py` and `tools/plot_par.py`, ranking with `tools/best_config.py`).
+`run_profile.sh`, `probe_node.sh` (slurm jobs for the avignon cluster). The measurements are in
+`perf/results/` (see [Performance results](#performance-results)).
 
 `ftest.sh --threads 1,8 --partitioners simple,static,auto` runs every functional case once per
 (threads, partitioner) pair and also checks that all of them give byte-identical output.
@@ -180,35 +184,74 @@ CI (`.github/workflows/`) builds Debug and Release with g++-15 and runs the test
 functional ones, 10k included, at 1 and 4 threads under each partitioner) and clang-tidy on pull
 requests. It also builds the PR's base branch and warns if the PR changes the output at all.
 
+## Performance results
+
+Measurements are in `perf/results/`. Node: one stan node, 2 × Intel Xeon Gold 6330 (56 physical
+cores, 112 logical CPUs with SMT), see `perf/results/node-info.txt`. Time and energy come from
+`perf stat` (energy is the CPU package only, RAPL `power/energy-pkg/`).
+
+| Folder | Contents |
+|---|---|
+| `project-1/` | Project 1 (sequential) measurements, plots and valgrind results |
+| `project-2/seq-stan-reference/` | the sequential version re-measured on stan, 1k and 10k inputs, with plots |
+| `project-2/seq-stan-scalability/` | the sequential version over the number of objects and iterations |
+| `project-2/post-parallelisation/` | the full sweep of the parallel versions (`parperf_*.csv`, raw per-repetition rows in `raw_*/`), `ranking.csv`, `amdahl.csv` and `plots/` |
+| `project-2/profile/` | per-phase times from the profiling build (`profile_<job>.csv`) |
+
+The scripts write new runs to `perf/results/p2-stage<N>/` (sweeps) and `perf/results/p2-profile/`;
+finished runs are moved into `project-2/`.
+
+The full sweep covers every layout × partitioner × thread count (1 to 256, plus the TBB default) ×
+`grain_force`, on both inputs. The configuration it ranks first on time, energy and EDP overall is
+SOA, `simple` partitioner, 56 threads, `grain_force=1`. Against the sequential SOA version on the
+same node that is 0.359 s → 0.117 s on 1k (3.1×) and 3.68 s → 0.393 s on 10k (9.4×, best at 64
+threads). The parallel build on one thread is slower than the sequential one (it computes every
+pair force twice), so speedups in `plots/` are against the parallel build on one thread.
+
+Reproduce, from a checkout (the `sbatch` and `run_*` steps run on the cluster):
+
+```bash
+scripts/run_par_perf.sh --stage full                       # the sweep (about 5 h of jobs)
+python3 tools/best_config.py <sweep>.csv --objective all -o ranking.csv   # rank by time, energy and EDP
+python3 tools/amdahl_fit.py <sweep>.csv -o amdahl.csv      # speedup and serial fraction per thread count
+python3 tools/plot_par.py <sweep>.csv -o plots             # figures (needs matplotlib)
+sbatch scripts/run_profile.sh                              # per-phase profile for the Amdahl analysis
+scripts/run_par_perf.sh --stage 3 --layouts soa --partitioners simple --threads 56 --grain-force 1
+                                                           # grain_move / grain_collide
+```
+
+Sequential results are plotted with `tools/plot.py`, `tools/plot_stages.py` and
+`tools/plot_valgrind.py`.
+
 ## Design
 
 Component diagram:
 
-![Component diagram](docs/component-diagram.png)
+![Component diagram](docs/Project--1-diagrams/component-diagram.png)
 
 Main loop:
 
-![Main loop](docs/main-loop-diagram.png)
+![Main loop](docs/Project--1-diagrams/main-loop-diagram.png)
 
 Class diagram:
 
-![Class diagram](docs/class-diagram.png)
+![Class diagram](docs/Project--1-diagrams/class-diagram.png)
 
 Sequence diagram, one run:
 
-![Sequence diagram, one run](docs/sequence-diagram-one-run.png)
+![Sequence diagram, one run](docs/Project--1-diagrams/sequence-diagram-one-run.png)
 
 Sequence diagram, one iteration:
 
-![Sequence diagram, one iteration](docs/sequence-diagram-one-iteration.png)
+![Sequence diagram, one iteration](docs/Project--1-diagrams/sequence-diagram-one-iteration.png)
 
 Collision pass:
 
-![Collision pass](docs/collision-pass-diagram.png)
+![Collision pass](docs/Project--1-diagrams/collision-pass-diagram.png)
 
 Life of a particle:
 
-![Life of a particle](docs/partical-lifetime-diagram.png)
+![Life of a particle](docs/Project--1-diagrams/partical-lifetime-diagram.png)
 
 ## Project layout
 
@@ -218,8 +261,9 @@ Life of a particle:
 ├── common/        static library shared by both versions
 │   ├── include/   progargs, input_parser, config_writer, physics, collision_rules,
 │   │              collision_grid, point, vector, enclosure, particle_record, constants,
-│   │              par_config
-│   └── src/       progargs, input_parser, config_writer, collision_grid, par_config
+│   │              par_config, profile, simulation
+│   └── src/       progargs, input_parser, config_writer, collision_grid, par_config, profile,
+│                  simulation
 ├── aos/           pargrav-aos
 │   ├── include/   particle, particle_system
 │   └── src/       main, particle_system, integrate, collisions
@@ -230,12 +274,13 @@ Life of a particle:
 ├── testutil/      helpers shared by the unit tests
 ├── ftest/         functional tests: cases/ (hand-made) and reference/ (instructor's 1k, 10k)
 ├── scripts/       build.sh, utest.sh, ftest.sh, compare_outputs.sh, check_coverage.sh, run_perf.sh,
-│                  run_build_perf.sh, run_par_perf.sh, probe_node.sh
-├── tools/         compare.py (output comparison), plot.py, plot_par.py (performance plots),
-│                  best_config.py (parallel configuration ranking)
+│                  run_build_perf.sh, run_par_perf.sh, run_profile.sh, probe_node.sh
+├── tools/         compare.py (output comparison), plot.py, plot_par.py, plot_stages.py,
+│                  plot_valgrind.py (performance plots), best_config.py (configuration ranking by
+│                  time, energy and EDP), amdahl_fit.py (speedup and serial fraction)
 ├── input/         example inputs: input1.txt, input1K.txt, input10K.txt
-├── perf/results/  performance measurements
-├── docs/          design diagrams (images)
+├── perf/results/  performance measurements (see Performance results)
+├── docs/          Project--1-diagrams/ (design diagrams), project-statements/ (the assignments)
 └── .github/       CI workflows (tests, clang-tidy)
 ```
 
