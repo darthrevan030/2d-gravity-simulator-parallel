@@ -4,3 +4,4 @@ output/**
 perf/work.*/
 *.zip
 out/**
+__pycache__/**
