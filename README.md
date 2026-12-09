@@ -7,8 +7,9 @@ same repository:
 
 | Executable | Particle storage |
 |---|---|
-| `pargrav-aos` | array of structures (one `particle` struct per object) |
-| `pargrav-soa` | structure of arrays (one vector per attribute) |
+| `pargrav` | the delivered program: the structure-of-arrays layout, which won the evaluation |
+| `pargrav-aos` | array of structures (one `particle` struct per object), kept for the evaluation |
+| `pargrav-soa` | structure of arrays (one vector per attribute), kept for the evaluation; `pargrav` is built from its sources |
 
 Thread count, partitioner and grain sizes come from `PARGRAV_*` environment
 variables (see [Parallel settings](#parallel-settings)). The Project 1 sequential
@@ -18,7 +19,7 @@ version is the `Project-1-Delivered` tag.
 
 ```bash
 CXX=g++-15 cmake --preset default      # configure (downloads GSL and GoogleTest)
-cmake --build --preset release         # builds pargrav-aos and pargrav-soa
+cmake --build --preset release         # builds pargrav, pargrav-aos and pargrav-soa
 
 mkdir -p run/input && cp input/input1K.txt run/input/input.txt
 cd run
@@ -82,9 +83,10 @@ Build tree: `out/build/default/<folder>/<Configuration>/<target>`
 
 | Target | Kind | Source folder | Release binary |
 |---|---|---|---|
+| `pargrav` | executable | `pargrav/` (main) and `soa/` (the rest) | `out/build/default/pargrav/Release/pargrav` |
 | `pargrav-aos` | executable | `aos/` | `out/build/default/aos/Release/pargrav-aos` |
 | `pargrav-soa` | executable | `soa/` | `out/build/default/soa/Release/pargrav-soa` |
-| `common` | static library | `common/` | linked into both executables |
+| `common` | static library | `common/` | linked into all the executables |
 | `utcommon` | unit tests | `utcommon/` | `out/build/default/utcommon/Release/utcommon` |
 | `utaos` | unit tests | `utaos/` | `out/build/default/utaos/Release/utaos` |
 | `utsoa` | unit tests | `utsoa/` | `out/build/default/utsoa/Release/utsoa` |
@@ -95,6 +97,7 @@ executables (`ut` + `common`, `aos` or `soa`). Replace `Release` with `Debug` fo
 ## Run
 
 ```
+pargrav <num_iterations> <width> <height> <time_step>
 pargrav-aos <num_iterations> <width> <height> <time_step>
 pargrav-soa <num_iterations> <width> <height> <time_step>
 ```
@@ -105,7 +108,7 @@ pargrav-soa <num_iterations> <width> <height> <time_step>
 | `width`, `height` | size of the enclosure |
 | `time_step` | duration of one step |
 
-Example: `pargrav-aos 100 1000 1000 0.25`
+Example: `pargrav 100 1000 1000 0.25`
 
 **Input:** `input/input.txt` in the current directory. One object per line, six
 values: mass, radius, x, y, vx, vy. Invalid objects are dropped.
@@ -117,9 +120,9 @@ values: mass, radius, x, y, vx, vy. Invalid objects are dropped.
 | `final_config.txt` | state after the last iteration |
 
 Both start with a header line `width height time_step count`, followed by one line
-per object: `id: m r x y vx vy`. Both executables produce the same results.
+per object: `id: m r x y vx vy`. All the executables produce the same results.
 On wrong arguments, a bad `PARGRAV_*` value or missing input they exit with a
-non-zero code and print a message prefixed `pargrav-aos:` / `pargrav-soa:` on stderr.
+non-zero code and print a message prefixed `pargrav:` / `pargrav-aos:` / `pargrav-soa:` on stderr.
 
 Example inputs in the repository's `input/` folder: `input1.txt`, `input1K.txt`
 (1,000 objects) and `input10K.txt` (10,000 objects). Copy one to `input/input.txt`
@@ -270,6 +273,7 @@ Life of a particle:
 │   ├── include/   particle, particle_system
 │   └── src/       main, particle_system, integrate, collisions
 ├── soa/           pargrav-soa
+├── pargrav/       pargrav: main.cpp only, the rest is built from soa/
 │   ├── include/   particle_system
 │   └── src/       main, particle_system, integrate, collisions
 ├── utcommon/, utaos/, utsoa/   unit tests (GoogleTest), one folder per library/executable
