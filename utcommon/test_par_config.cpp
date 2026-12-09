@@ -36,7 +36,7 @@ par_config from_vars(std::map<std::string, std::string> const & vars) {
 
 void expect_defaults(par_config const & cfg) {
   EXPECT_EQ(cfg.threads, 0U);
-  EXPECT_EQ(cfg.partitioner, partitioner_kind::auto_);
+  EXPECT_EQ(cfg.partitioner, partitioner_kind::simple);
   EXPECT_EQ(cfg.grain_force, 1U);
   EXPECT_EQ(cfg.grain_move, 256U);
   EXPECT_EQ(cfg.grain_collide, 256U);
@@ -69,7 +69,7 @@ TEST(ParConfigFromEnv, OneVariableLeavesTheOthersAtTheirDefaults) {
   auto const cfg = from_vars({{"PARGRAV_GRAIN_MOVE", "32"}});
   EXPECT_EQ(cfg.grain_move, 32U);
   EXPECT_EQ(cfg.threads, 0U);
-  EXPECT_EQ(cfg.partitioner, partitioner_kind::auto_);
+  EXPECT_EQ(cfg.partitioner, partitioner_kind::simple);
   EXPECT_EQ(cfg.grain_force, 1U);
   EXPECT_EQ(cfg.grain_collide, 256U);
 }
@@ -107,12 +107,12 @@ TEST(ParConfigFromEnv, MessageNamesTheVariableAndValue) {
 
 // The real environment: set one variable, read it, then remove it again
 TEST(ParConfigFromEnv, ReadsTheProcessEnvironment) {
-  ASSERT_EQ(setenv("PARGRAV_PARTITIONER", "simple", 1), 0);
-  EXPECT_EQ(common::par_config_from_env().partitioner, partitioner_kind::simple);
+  ASSERT_EQ(setenv("PARGRAV_PARTITIONER", "static", 1), 0);  // not the default, so it proves the variable was read
+  EXPECT_EQ(common::par_config_from_env().partitioner, partitioner_kind::static_);
   ASSERT_EQ(setenv("PARGRAV_PARTITIONER", "nope", 1), 0);
   EXPECT_THROW((void) common::par_config_from_env(), std::invalid_argument);
   ASSERT_EQ(unsetenv("PARGRAV_PARTITIONER"), 0);
-  EXPECT_EQ(common::par_config_from_env().partitioner, partitioner_kind::auto_);
+  EXPECT_EQ(common::par_config_from_env().partitioner, partitioner_kind::simple);
 }
 
 std::size_t active_parallelism() {

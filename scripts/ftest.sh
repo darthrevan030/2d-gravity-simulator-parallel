@@ -7,7 +7,7 @@
 #   --threads T,...     run the hand and reference cases once per PARGRAV_THREADS value
 #   --partitioners P,.. ... and once per PARGRAV_PARTITIONER value (simple, static, auto)
 # With both, every (threads, partitioner) pair runs. Without them the variables are unset (TBB
-# default thread count, auto partitioner). PARGRAV_* variables from the calling shell are ignored.
+# default thread count, the default partitioner). PARGRAV_* variables from the calling shell are ignored.
 #
 # Test groups
 #   1. Error cases      wrong argument count / bad values / missing input / bad PARGRAV_* value
@@ -191,6 +191,16 @@ run_case() {
       [[ -n "$first" ]] || { first="$d"; first_label="$LABEL"; }
       ok "$exe $name$LABEL (${secs}s)"
     done
+  done
+  # pargrav is built from the SOA sources, so it must give exactly pargrav-soa's output
+  for cfg in "${CONFIGS[@]}"; do
+    use_config "$cfg"
+    local suffix="${name}_${cfg//[^A-Za-z0-9]/_}" same=1
+    [[ -d "$TMP/pargrav-soa_$suffix" && -d "$TMP/pargrav_$suffix" ]] || continue
+    for f in init_config.txt final_config.txt; do
+      cmp -s "$TMP/pargrav-soa_$suffix/$f" "$TMP/pargrav_$suffix/$f" || same=0
+    done
+    if (( same )); then ok "pargrav = pargrav-soa $name$LABEL"; else fail "pargrav differs from pargrav-soa: $name$LABEL"; fi
   done
   RUN_ENV=()
 }
