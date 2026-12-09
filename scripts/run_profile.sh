@@ -12,8 +12,8 @@
 # Usage: sbatch scripts/run_profile.sh           (submit from the repo root; slurm-out/ must exist)
 #        scripts/run_profile.sh                  (run directly on a node)
 # Settings, as environment variables (sbatch passes them on):
-#   LAYOUTS=soa          aos, soa (comma separated)
-#   THREADS=1,56,64      thread counts, or "max" (nproc of the node)
+#   LAYOUTS=soa,aos          aos, soa (comma separated)
+#   THREADS=1,2,4,8,16,28,56,64,112      thread counts, or "max" (nproc of the node)
 #   INPUTS=1k,10k
 #   PARTITIONER=simple   GRAIN_FORCE=1   (the winning configuration of the full sweep)
 #   REPS=3
