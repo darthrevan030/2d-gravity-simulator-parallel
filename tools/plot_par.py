@@ -309,14 +309,16 @@ def heatmaps(case, groups, outdir, axis):
                             fontweight="bold" if v == best else "normal")
                     if v == best:
                         ax.add_patch(Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, edgecolor="red", linewidth=2))
-            ax.set_xticks(range(len(grains)), ["default" if g == 0 else str(g) for g in grains],
-                          rotation=45, fontsize=7)
+            ax.set_xticks(range(len(grains)), ["default" if g == 0 else str(g) for g in grains])
             ax.set_yticks(range(len(parts)), parts)
             ax.set_xlabel(f"grain_{axis}")
-            ax.set_title(f"{case}: time (s), {impl.upper()}, {thread_label(t)} threads", fontsize=9)
-            fig.colorbar(image, ax=ax, label="Execution time (s)")
-            fig.tight_layout()
-            fig.savefig(outdir / f"{case}_heatmap-{axis}_{impl}_t{thread_label(t)}.png", dpi=150)
+            ax.set_title(f"{case.replace('_', ' ')}: time (s), {impl.upper()}, {thread_label(t)} threads")
+            colorbar = fig.colorbar(image, ax=ax, label="Execution time (s)")
+            colorbar.set_ticks(nice_ticks(min(values), max(values)))  # plain numbers, not 10^n
+            colorbar.ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+            colorbar.ax.yaxis.set_minor_locator(NullLocator())
+            fig.savefig(outdir / f"{case}_heatmap-{axis}_{impl}_t{thread_label(t)}.png", dpi=150,
+                        bbox_inches="tight")
             plt.close(fig)
 
 
