@@ -197,6 +197,7 @@ cores, 112 logical CPUs with SMT), see `perf/results/node-info.txt`. Time and en
 | `project-2/seq-stan-scalability/` | the sequential version over the number of objects and iterations |
 | `project-2/post-parallelisation/` | the full sweep of the parallel versions (`parperf_*.csv`, raw per-repetition rows in `raw_*/`), `ranking.csv`, `amdahl.csv` and `plots/` |
 | `project-2/profile/` | per-phase times from the profiling build (`profile_<job>.csv`) |
+| `project-2/compare/` | sequential vs parallel plots, one folder per basis of comparison, named `<folder1>_<folder2>_<basis>` (basis: time, energy, edp, speedup) |
 
 The scripts write new runs to `perf/results/p2-stage<N>/` (sweeps) and `perf/results/p2-profile/`;
 finished runs are moved into `project-2/`.
@@ -215,6 +216,7 @@ scripts/run_par_perf.sh --stage full                       # the sweep (about 5 
 python3 tools/best_config.py <sweep>.csv --objective all -o ranking.csv   # rank by time, energy and EDP
 python3 tools/amdahl_fit.py <sweep>.csv -o amdahl.csv      # speedup and serial fraction per thread count
 python3 tools/plot_par.py <sweep>.csv -o plots             # figures (needs matplotlib)
+python3 tools/plot_compare.py <sequential folder> <sweep folder>   # sequential vs parallel, into project-2/compare/
 sbatch scripts/run_profile.sh                              # per-phase profile for the Amdahl analysis
 scripts/run_par_perf.sh --stage 3 --layouts soa --partitioners simple --threads 56 --grain-force 1
                                                            # grain_move / grain_collide
@@ -276,7 +278,8 @@ Life of a particle:
 ├── scripts/       build.sh, utest.sh, ftest.sh, compare_outputs.sh, check_coverage.sh, run_perf.sh,
 │                  run_build_perf.sh, run_par_perf.sh, run_profile.sh, probe_node.sh
 ├── tools/         compare.py (output comparison), plot.py, plot_par.py, plot_stages.py,
-│                  plot_valgrind.py (performance plots), best_config.py (configuration ranking by
+│                  plot_valgrind.py, plot_compare.py (performance plots; plot_compare puts the
+│                  sequential and parallel runs side by side), best_config.py (configuration ranking by
 │                  time, energy and EDP), amdahl_fit.py (speedup and serial fraction)
 ├── input/         example inputs: input1.txt, input1K.txt, input10K.txt
 ├── perf/results/  performance measurements (see Performance results)
