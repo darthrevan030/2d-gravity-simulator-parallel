@@ -147,7 +147,7 @@ std::size_t distinct_threads_in_par_for(std::size_t threads) {
   std::set<std::thread::id> ids;
   common::par_for(threads * 64, 1, partitioner_kind::simple, [&](std::size_t, std::size_t) {
     std::this_thread::sleep_for(std::chrono::milliseconds{5});
-    std::lock_guard const lock{ids_mutex};
+    std::scoped_lock const lock{ids_mutex};
     ids.insert(std::this_thread::get_id());
   });
   return ids.size();
@@ -162,7 +162,7 @@ TEST(LimitThreads, ExecuteRunsOnMoreThreadsThanTheCpuCount) {
   auto limit  = common::limit_threads(cfg);
   ASSERT_TRUE(limit.has_value());
   std::size_t seen = 0;
-  limit->execute([&] { seen = distinct_threads_in_par_for(cfg.threads); });
+  limit.value().execute([&] { seen = distinct_threads_in_par_for(cfg.threads); });
   EXPECT_GT(seen, cpus);
   EXPECT_LE(seen, cfg.threads);
 }
@@ -173,7 +173,7 @@ TEST(LimitThreads, ExecuteNeverUsesMoreThreadsThanRequested) {
   auto limit  = common::limit_threads(cfg);
   ASSERT_TRUE(limit.has_value());
   std::size_t seen = 0;
-  limit->execute([&] { seen = distinct_threads_in_par_for(8); });
+  limit.value().execute([&] { seen = distinct_threads_in_par_for(8); });
   EXPECT_GE(seen, 1U);
   EXPECT_LE(seen, 2U);
 }
