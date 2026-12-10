@@ -156,24 +156,19 @@ std::size_t distinct_threads_in_par_for(std::size_t threads) {
 // tbb::global_control alone only lowers the cap: TBB still never starts more threads than the
 // CPUs it sees. Asking for more (the 128 and 256 thread points) needs the arena in execute().
 TEST(LimitThreads, ExecuteRunsOnMoreThreadsThanTheCpuCount) {
-  auto const cpus = static_cast<std::size_t>(tbb::this_task_arena::max_concurrency());
-  par_config cfg;
-  cfg.threads = 2 * cpus;
-  auto limit  = common::limit_threads(cfg);
-  ASSERT_TRUE(limit.has_value());
+  auto const cpus           = static_cast<std::size_t>(tbb::this_task_arena::max_concurrency());
+  std::size_t const threads = 2 * cpus;
+  common::thread_limit limit{threads};
   std::size_t seen = 0;
-  limit.value().execute([&] { seen = distinct_threads_in_par_for(cfg.threads); });
+  limit.execute([&] { seen = distinct_threads_in_par_for(threads); });
   EXPECT_GT(seen, cpus);
-  EXPECT_LE(seen, cfg.threads);
+  EXPECT_LE(seen, threads);
 }
 
 TEST(LimitThreads, ExecuteNeverUsesMoreThreadsThanRequested) {
-  par_config cfg;
-  cfg.threads = 2;
-  auto limit  = common::limit_threads(cfg);
-  ASSERT_TRUE(limit.has_value());
+  common::thread_limit limit{2};
   std::size_t seen = 0;
-  limit.value().execute([&] { seen = distinct_threads_in_par_for(8); });
+  limit.execute([&] { seen = distinct_threads_in_par_for(8); });
   EXPECT_GE(seen, 1U);
   EXPECT_LE(seen, 2U);
 }
