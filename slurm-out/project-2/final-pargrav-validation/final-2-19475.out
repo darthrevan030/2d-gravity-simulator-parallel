@@ -1,0 +1,43 @@
+CMake Warning at cmake/TestUtils.cmake:145 (message):
+  gcovr not found.  Coverage targets for utcommon will not be available.
+Call Stack (most recent call first):
+  utcommon/CMakeLists.txt:25 (add_unit_test_target)
+
+
+CMake Warning at cmake/TestUtils.cmake:145 (message):
+  gcovr not found.  Coverage targets for utaos will not be available.
+Call Stack (most recent call first):
+  utaos/CMakeLists.txt:15 (add_unit_test_target)
+
+
+CMake Warning at cmake/TestUtils.cmake:145 (message):
+  gcovr not found.  Coverage targets for utsoa will not be available.
+Call Stack (most recent call first):
+  utsoa/CMakeLists.txt:15 (add_unit_test_target)
+
+
+-- Configuring done (1.5s)
+-- Generating done (2.6s)
+-- Build files have been written to: /home/alumnos/a0616912/2d-gravity-simulator-parallel/out/build/default
+ninja: no work to do.
+Finished building pargrav (release)
+== 1k
+
+ Performance counter stats for 'system wide' (50 runs):
+
+          65782120        duration_time                                                           ( +-  0.79% )
+             17.82 Joules power/energy-pkg/                                                       ( +-  0.55% )
+
+       0.065734135 +- 0.000518528 seconds time elapsed  ( +-  0.79% )
+
+final objects: 478
+== 10k
+
+ Performance counter stats for 'system wide' (50 runs):
+
+         254053801        duration_time                                                           ( +-  0.37% )
+             87.51 Joules power/energy-pkg/                                                       ( +-  0.25% )
+
+       0.253991583 +- 0.000936704 seconds time elapsed  ( +-  0.37% )
+
+final objects: 3623
