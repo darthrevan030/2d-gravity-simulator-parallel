@@ -1,0 +1,5 @@
+stage,layout,partitioner,threads,grain_force,grain_move,grain_collide,scenario,n,iterations,reps,time_s,time_sem_pct,energy_j,energy_sem_pct,power_w,final_objects
+2,soa,simple,56,1,default,default,1k,1000,500,10,0.126251,3.80,26.3060,1.90,208.363,478
+2,soa,simple,56,1,default,default,10k,10000,100,10,0.399283,0.84,107.9290,0.47,270.307,3623
+2,soa,auto,56,1,default,default,1k,1000,500,10,0.135473,7.26,29.2590,5.50,215.976,478
+2,soa,auto,56,1,default,default,10k,10000,100,10,0.409306,1.69,104.2800,1.25,254.773,3623
