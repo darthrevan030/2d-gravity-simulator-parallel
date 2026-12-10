@@ -1,8 +1,10 @@
 #include "par_config.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 #include <format>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <system_error>
@@ -63,10 +65,14 @@ namespace common {
     });
   }
 
-  std::optional<tbb::global_control> limit_threads(par_config const & cfg) {
+  thread_limit::thread_limit(std::size_t const threads)
+    : cap_{tbb::global_control::max_allowed_parallelism, threads},
+      // the arena takes an int; a larger request is cut to it rather than wrapped around
+      arena_{static_cast<int>(std::min<std::size_t>(threads, std::numeric_limits<int>::max()))} { }
+
+  std::optional<thread_limit> limit_threads(par_config const & cfg) {
     if (cfg.threads == 0) { return std::nullopt; }
-    return std::optional<tbb::global_control>{
-        std::in_place, tbb::global_control::max_allowed_parallelism, cfg.threads};
+    return std::optional<thread_limit>{std::in_place, cfg.threads};
   }
 
 }  // namespace common

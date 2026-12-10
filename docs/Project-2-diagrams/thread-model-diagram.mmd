@@ -1,0 +1,24 @@
+flowchart TD
+  env["PARGRAV_THREADS = N"]
+  gc["tbb::global_control<br/>max_allowed_parallelism = N<br/>raises or lowers the limit on worker threads"]
+  arena["tbb::task_arena with N slots<br/>the whole run executes inside it"]
+  workers["N - 1 TBB worker threads + the main thread<br/>(N may be above the CPU count, e.g. 128 or 256)"]
+  pf["par_for(n, grain, partitioner, body)"]
+  part{"partitioner"}
+  simple["simple: splits until chunks are at most grain"]
+  stat["static: one chunk per thread"]
+  auto["auto: adaptive, grain is the smallest chunk"]
+  tasks["chunks [begin, end) run as tasks on the threads<br/>each body writes only its own chunk"]
+
+  noarena["without the arena:<br/>the main thread's implicit arena has one slot per CPU,<br/>so N above the CPU count adds no threads"]
+
+  env --> gc --> arena --> workers --> pf --> part
+  part --> simple --> tasks
+  part --> stat --> tasks
+  part --> auto --> tasks
+  gc -.-> noarena
+
+  classDef par fill:#12331f,stroke:#3ddc84,color:#ffffff
+  classDef warn fill:#3a2a12,stroke:#e0a030,color:#ffffff
+  class workers,tasks par
+  class noarena warn

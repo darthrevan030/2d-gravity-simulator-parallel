@@ -80,14 +80,18 @@ namespace common {
       program_arguments const progargs{args};
       run_settings const run{progargs.num_iterations(), progargs.time_step(),
                              enclosure{progargs.width(), progargs.height()}, par_config_from_env()};
-      auto const thread_limit = limit_threads(run.par);  // the cap holds until we return
+      auto limit = limit_threads(run.par);  // the thread count holds until we return
 
-      auto system = make_system(read_input_file(run.box));
-      resolve_collisions(system, run.par);  // particles that overlap at the start merge first
-      write_output_file("init_config.txt", to_records(system), run);
-      run_steps(system, run);
-      write_output_file("final_config.txt", to_records(system), run);
-      if constexpr (profile::enabled) { profile::run_totals().print(std::cerr); }
+      auto const simulate = [&] {
+        auto system = make_system(read_input_file(run.box));
+        resolve_collisions(system, run.par);  // particles that overlap at the start merge first
+        write_output_file("init_config.txt", to_records(system), run);
+        run_steps(system, run);
+        write_output_file("final_config.txt", to_records(system), run);
+        if constexpr (profile::enabled) { profile::run_totals().print(std::cerr); }
+      };
+      // inside the limit's arena so that a count above the number of CPUs really gives that many threads
+      if (limit) { limit->execute(simulate); } else { simulate(); }
       return EXIT_SUCCESS;
     } catch (std::exception const & e) {
       std::cerr << name << ": " << e.what() << '\n';

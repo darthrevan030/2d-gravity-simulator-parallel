@@ -5,11 +5,13 @@
 #include <oneapi/tbb/global_control.h>
 #include <oneapi/tbb/parallel_for.h>
 #include <oneapi/tbb/partitioner.h>
+#include <oneapi/tbb/task_arena.h>
 
 #include <cstddef>
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace common {
 
@@ -40,9 +42,28 @@ using env_lookup = std::function<std::optional<std::string>(std::string const &)
 /// Same, reading the real environment. Call it once in `main`, before any thread starts.
 [[nodiscard]] par_config par_config_from_env();
 
+/// Sets the number of threads TBB uses to `threads`, for as long as the object lives. The cap alone
+/// (`tbb::global_control`) can only lower the count: the implicit arena of the calling thread has
+/// as many slots as the machine has CPUs, so asking for more adds no thread. Code that should run
+/// on that many threads, more than the CPUs included, must therefore run inside `execute`.
+class thread_limit {
+public:
+  explicit thread_limit(std::size_t threads);
+
+  /// Runs `body` on the calling thread, with its parallel loops using up to `threads` threads.
+  template <class Body>
+  decltype(auto) execute(Body && body) {
+    return arena_.execute(std::forward<Body>(body));
+  }
+
+private:
+  tbb::global_control cap_;  // declared first: it must outlive the arena's workers
+  tbb::task_arena arena_;
+};
+
 /// Caps TBB at `cfg.threads` threads for as long as the result lives, so keep it in a variable in
 /// `main`. Empty (no cap, TBB default) when `cfg.threads` is 0.
-[[nodiscard]] std::optional<tbb::global_control> limit_threads(par_config const & cfg);
+[[nodiscard]] std::optional<thread_limit> limit_threads(par_config const & cfg);
 
 /// Calls `body(begin, end)` on sub-ranges that together cover [0, n) exactly once, in parallel.
 /// `grain` is the smallest sub-range (at least 1). `body` runs on several threads at once, so it

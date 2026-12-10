@@ -1,0 +1,10 @@
+full,soa,simple,128,4,default,default,1k,1000,500,0.194375,31.3000,478
+full,soa,simple,128,4,default,default,1k,1000,500,0.140706,34.9200,478
+full,soa,simple,128,4,default,default,1k,1000,500,0.128986,33.9400,478
+full,soa,simple,128,4,default,default,1k,1000,500,0.178479,37.5700,478
+full,soa,simple,128,4,default,default,1k,1000,500,0.128991,32.7500,478
+full,soa,simple,128,4,default,default,10k,10000,100,0.463635,120.0800,3623
+full,soa,simple,128,4,default,default,10k,10000,100,0.449710,116.7100,3623
+full,soa,simple,128,4,default,default,10k,10000,100,0.425687,119.4500,3623
+full,soa,simple,128,4,default,default,10k,10000,100,0.402480,112.8200,3623
+full,soa,simple,128,4,default,default,10k,10000,100,0.439955,118.1600,3623
