@@ -59,8 +59,7 @@ TEST(ParConfigFromEnv, ReadsEveryVariable) {
                               {"PARGRAV_GRAIN_FORCE", "64"},
                               {"PARGRAV_GRAIN_MOVE", "128"},
                               {"PARGRAV_GRAIN_COLLIDE", "1024"}});
-  ASSERT_TRUE(cfg.threads.has_value());
-  EXPECT_EQ(cfg.threads.value(), 8U);
+  EXPECT_EQ(cfg.threads, 8U);  // compared as an optional: unset would not equal 8
   EXPECT_EQ(cfg.partitioner, partitioner_kind::static_);
   EXPECT_EQ(cfg.grain_force, 64U);
   EXPECT_EQ(cfg.grain_move, 128U);
@@ -75,8 +74,7 @@ TEST(ParConfigFromEnv, ReadsEachPartitionerName) {
 
 TEST(ParConfigFromEnv, ExplicitFiftySixIsNotTheSameAsUnset) {
   auto const cfg = from_vars({{"PARGRAV_THREADS", "56"}});
-  ASSERT_TRUE(cfg.threads.has_value());
-  EXPECT_EQ(cfg.threads.value(), 56U);
+  EXPECT_EQ(cfg.threads, 56U);  // compared as an optional: unset would not equal 56
 }
 
 TEST(ParConfigFromEnv, OneVariableLeavesTheOthersAtTheirDefaults) {
