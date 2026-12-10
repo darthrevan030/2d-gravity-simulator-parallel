@@ -1,0 +1,37 @@
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- The C compiler identification is GNU 15.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (36.0s)
+-- Generating done (3.0s)
+-- Build files have been written to: /home/alumnos/a0616912/2d-gravity-simulator-parallel/out/build/profile
+[1/13] Building CXX object common/CMakeFiles/common.dir/Release/src/input_parser.cpp.o
+[2/13] Building CXX object common/CMakeFiles/common.dir/Release/src/simulation.cpp.o
+[3/13] Building CXX object soa/CMakeFiles/pargrav-soa.dir/Release/src/main.cpp.o
+[4/13] Building CXX object soa/CMakeFiles/pargrav-soa.dir/Release/src/integrate.cpp.o
+[5/13] Building CXX object soa/CMakeFiles/pargrav-soa.dir/Release/src/particle_system.cpp.o
+[6/13] Building CXX object soa/CMakeFiles/pargrav-soa.dir/Release/src/collisions.cpp.o
+[7/13] Building CXX object common/CMakeFiles/common.dir/Release/src/collision_grid.cpp.o
+[8/13] Building CXX object common/CMakeFiles/common.dir/Release/src/profile.cpp.o
+[9/13] Building CXX object common/CMakeFiles/common.dir/Release/src/config_writer.cpp.o
+[10/13] Building CXX object common/CMakeFiles/common.dir/Release/src/progargs.cpp.o
+[11/13] Building CXX object common/CMakeFiles/common.dir/Release/src/par_config.cpp.o
+[12/13] Linking CXX static library common/Release/libcommon.a
+[13/13] Linking CXX executable soa/Release/pargrav-soa
+[1/5] Building CXX object aos/CMakeFiles/pargrav-aos.dir/Release/src/particle_system.cpp.o
+[2/5] Building CXX object aos/CMakeFiles/pargrav-aos.dir/Release/src/collisions.cpp.o
+[3/5] Building CXX object aos/CMakeFiles/pargrav-aos.dir/Release/src/main.cpp.o
+[4/5] Building CXX object aos/CMakeFiles/pargrav-aos.dir/Release/src/integrate.cpp.o
+[5/5] Linking CXX executable aos/Release/pargrav-aos
+== profile written to /home/alumnos/a0616912/2d-gravity-simulator-parallel/perf/results/p2-profile/profile_19270.csv

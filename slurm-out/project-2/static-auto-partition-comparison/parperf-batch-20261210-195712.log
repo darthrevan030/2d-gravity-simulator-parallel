@@ -1,0 +1,3 @@
+19:57:12 job 19381: soa simple threads=56 grain_force=1
+19:57:32 job 19382: soa auto threads=56 grain_force=1
+== 4 points written to /home/alumnos/a0616912/2d-gravity-simulator-parallel/perf/results/p2-stage2/parperf_20261210-195712.csv

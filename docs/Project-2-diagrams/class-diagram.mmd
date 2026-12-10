@@ -1,0 +1,84 @@
+classDiagram
+  direction LR
+
+  class partitioner_kind {
+    <<enumeration>>
+    simple
+    static_
+    auto_
+  }
+
+  class par_config {
+    <<struct>>
+    size_t threads = 0
+    partitioner_kind partitioner = auto_
+    size_t grain_force = 1
+    size_t grain_move = 256
+    size_t grain_collide = 256
+  }
+
+  class thread_limit {
+    -tbb::global_control cap_
+    -tbb::task_arena arena_
+    +thread_limit(size_t threads)
+    +execute(Body) decltype(auto)
+  }
+
+  class run_settings {
+    <<struct>>
+    size_t iterations
+    double dt
+    enclosure box
+    par_config par
+  }
+
+  class simulation_layout {
+    <<concept>>
+    compute_accelerations(system, par)
+    move_and_bounce(system, run)
+    resolve_collisions(system, par)
+    to_records(system)
+  }
+
+  class collision_grid {
+    +collision_grid(centres, largest radius)
+    +for_each_later_neighbour(i, visit)
+    +later_neighbours(i, out)
+  }
+
+  class soa_particle_system {
+    <<soa::particle_system>>
+    vector~size_t~ id
+    vector~double~ mass, radius
+    vector~double~ x, y, vx, vy
+    vector~double~ ax, ay
+  }
+
+  class aos_particle_system {
+    <<aos::particle_system>>
+    vector~particle~ particles_
+    vector~vec2d~ acc_
+    +compute_accelerations(par)
+    +move_and_bounce(run)
+    +resolve_collisions(par)
+  }
+
+  class par_free_functions {
+    <<free functions>>
+    par_config_from_env() par_config
+    limit_threads(cfg) optional~thread_limit~
+    par_for(n, grain, kind, body)
+    find_overlapping_pairs(centres, radii, par) vector~pair~
+    run_program(argv, name, make_system) int
+    run_steps(system, run)
+  }
+
+  par_config --> partitioner_kind
+  run_settings --> par_config
+  par_free_functions ..> par_config : reads
+  par_free_functions ..> thread_limit : creates
+  par_free_functions ..> collision_grid : builds
+  par_free_functions ..> run_settings : uses
+  soa_particle_system ..|> simulation_layout
+  aos_particle_system ..|> simulation_layout
+  simulation_layout ..> par_config : par_for grains and partitioner
