@@ -1,15 +1,20 @@
 #include <gtest/gtest.h>
 
 #include <oneapi/tbb/global_control.h>
+#include <oneapi/tbb/task_arena.h>
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <map>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "par_config.hpp"
@@ -133,6 +138,44 @@ TEST(LimitThreads, CapsTbbWhileTheResultLives) {
     EXPECT_EQ(active_parallelism(), 3U);
   }
   EXPECT_EQ(active_parallelism(), before);
+}
+
+// How many different threads run the bodies of a par_for. The bodies sleep so that every thread
+// TBB can give us gets a share of the range (64 sleeps each, about 0.3 s in total).
+std::size_t distinct_threads_in_par_for(std::size_t threads) {
+  std::mutex ids_mutex;
+  std::set<std::thread::id> ids;
+  common::par_for(threads * 64, 1, partitioner_kind::simple, [&](std::size_t, std::size_t) {
+    std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    std::lock_guard const lock{ids_mutex};
+    ids.insert(std::this_thread::get_id());
+  });
+  return ids.size();
+}
+
+// tbb::global_control alone only lowers the cap: TBB still never starts more threads than the
+// CPUs it sees. Asking for more (the 128 and 256 thread points) needs the arena in execute().
+TEST(LimitThreads, ExecuteRunsOnMoreThreadsThanTheCpuCount) {
+  auto const cpus = static_cast<std::size_t>(tbb::this_task_arena::max_concurrency());
+  par_config cfg;
+  cfg.threads = 2 * cpus;
+  auto limit  = common::limit_threads(cfg);
+  ASSERT_TRUE(limit.has_value());
+  std::size_t seen = 0;
+  limit->execute([&] { seen = distinct_threads_in_par_for(cfg.threads); });
+  EXPECT_GT(seen, cpus);
+  EXPECT_LE(seen, cfg.threads);
+}
+
+TEST(LimitThreads, ExecuteNeverUsesMoreThreadsThanRequested) {
+  par_config cfg;
+  cfg.threads = 2;
+  auto limit  = common::limit_threads(cfg);
+  ASSERT_TRUE(limit.has_value());
+  std::size_t seen = 0;
+  limit->execute([&] { seen = distinct_threads_in_par_for(8); });
+  EXPECT_GE(seen, 1U);
+  EXPECT_LE(seen, 2U);
 }
 
 // Every index must be visited exactly once, whatever the partitioner, grain or thread count

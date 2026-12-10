@@ -133,7 +133,7 @@ program stops with an error.
 
 | Variable | Values | Default |
 |---|---|---|
-| `PARGRAV_THREADS` | maximum number of threads (`tbb::global_control`) | TBB default (all cores) |
+| `PARGRAV_THREADS` | number of threads (`tbb::global_control` plus a `tbb::task_arena` of that size); may be above the number of CPUs | TBB default (all cores) |
 | `PARGRAV_PARTITIONER` | `simple`, `static` or `auto` | `auto` |
 | `PARGRAV_GRAIN_FORCE` | grain size of the gravity loop | 1 |
 | `PARGRAV_GRAIN_MOVE` | grain size of the move and walls loop | 256 |
