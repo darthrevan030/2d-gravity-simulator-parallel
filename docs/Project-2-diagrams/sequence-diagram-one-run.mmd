@@ -1,0 +1,30 @@
+sequenceDiagram
+  participant OS as shell
+  participant M as main
+  participant RP as run_program
+  participant PC as par_config
+  participant TL as thread_limit
+  participant AR as task_arena (N slots)
+  participant F as files
+
+  OS->>M: pargrav-soa iterations width height dt (+ PARGRAV_* variables)
+  M->>RP: run_program(argv, name, make_system)
+  RP->>RP: check arguments
+  RP->>PC: par_config_from_env()
+  PC-->>RP: threads, partitioner, grains (bad value: invalid_argument)
+  RP->>TL: limit_threads(par), when threads is set
+  TL->>TL: global_control(max_allowed_parallelism = N)
+  TL->>AR: task_arena(N)
+  RP->>AR: execute(simulate)
+  activate AR
+  AR->>F: read input/input.txt
+  F-->>AR: particles (invalid ones dropped)
+  AR->>AR: make_system, initial resolve_collisions
+  AR->>F: write init_config.txt
+  loop iterations
+    AR->>AR: run_step (see the one-iteration diagram)
+  end
+  AR->>F: write final_config.txt
+  deactivate AR
+  AR-->>RP: returns, arena and cap are released with thread_limit
+  RP-->>M: EXIT_SUCCESS (any exception: message on stderr, EXIT_FAILURE)

@@ -1,0 +1,68 @@
+flowchart LR
+  ftest["ftest/ + scripts/ftest.sh<br/>(functional tests, every<br/>threads x partitioner pair)"]
+  perf["scripts/run_par_perf.sh,<br/>run_profile.sh + tools/<br/>(sweep, ranking, Amdahl, plots)"]
+  env[/"PARGRAV_THREADS, PARGRAV_PARTITIONER,<br/>PARGRAV_GRAIN_FORCE / MOVE / COLLIDE"/]
+
+  subgraph tests["Test targets (GoogleTest)"]
+    direction TB
+    utsoa["utsoa"]
+    utaos["utaos"]
+    utcommon["utcommon"]
+    testutil["testutil/<br/>reference_sim, scenarios"]
+  end
+
+  subgraph soa["pargrav-soa (executable)"]
+    direction TB
+    soamain["main.cpp"]
+    soasys["soa::particle_system<br/>+ integrate, collisions"]
+  end
+
+  subgraph aos["pargrav-aos (executable)"]
+    direction TB
+    aosmain["main.cpp"]
+    aossys["aos::particle_system<br/>integrate, collisions"]
+  end
+
+  subgraph common["common (static library)"]
+    direction TB
+    simulation["simulation<br/>run_program, run_steps"]
+    parcfg["par_config<br/>par_config_from_env,<br/>thread_limit, par_for"]
+    grid["collision_grid<br/>find_overlapping_pairs"]
+    rules["collision_rules, physics<br/>overlap test, merge, force, rebound"]
+    io["progargs, input_parser,<br/>config_writer"]
+    prof["profile<br/>per-phase timers (PARGRAV_PROFILE)"]
+  end
+
+  tbb[("oneTBB<br/>global_control, task_arena, parallel_for,<br/>enumerable_thread_specific")]
+  files[("input/input.txt<br/>init_config.txt<br/>final_config.txt")]
+
+  ftest --> soa
+  ftest --> aos
+  perf --> soa
+  perf --> aos
+  env -.->|"read once at start"| parcfg
+
+  soamain --> simulation
+  aosmain --> simulation
+  soasys -->|"par_for"| parcfg
+  aossys -->|"par_for"| parcfg
+  soasys --> grid
+  aossys --> grid
+  soasys --> rules
+  aossys --> rules
+  simulation --> parcfg
+  simulation --> io
+  simulation --> prof
+  grid -->|"par_for"| parcfg
+  parcfg ==>|"threads and loops run on"| tbb
+  grid ==>|"thread-local pair lists"| tbb
+  io -.->|"reads / writes"| files
+
+  utsoa -->|"tests"| soasys
+  utaos -->|"tests"| aossys
+  utsoa --> testutil
+  utaos --> testutil
+  utcommon -->|"tests"| common
+
+  classDef par fill:#12331f,stroke:#3ddc84,color:#ffffff
+  class parcfg,grid,tbb par

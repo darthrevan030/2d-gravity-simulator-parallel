@@ -1,0 +1,35 @@
+sequenceDiagram
+  participant RS as run_step (main thread)
+  participant L as layout functions
+  participant T as TBB threads (N)
+  participant G as collision_grid
+
+  RS->>L: compute_accelerations(system, par)
+  L->>T: par_for(n, grain_force, partitioner)
+  par every thread, its own chunk of rows
+    T->>T: sum the force on each particle i from all others
+    T->>T: write ax[i], ay[i] only
+  end
+  T-->>L: all chunks done (implicit barrier)
+
+  RS->>L: move_and_bounce(system, run)
+  L->>T: par_for(n, grain_move, partitioner)
+  par every thread, its own chunk of particles
+    T->>T: v = v + a·dt, p = p + v·dt, wall rebound
+  end
+  T-->>L: all chunks done
+
+  RS->>L: resolve_collisions(system, par)
+  L->>G: build grid from centres (main thread)
+  L->>T: par_for(n, grain_collide, partitioner)
+  par every thread, its own chunk of particles
+    T->>G: later neighbours of i
+    T->>T: append overlapping (i, j) to the thread's own list
+  end
+  T-->>L: all chunks done
+  L->>L: concatenate the lists and sort by (i, j)
+  opt pairs found
+    L->>L: apply_merges in (i, j) order (main thread)
+    L->>L: remove absorbed particles from every vector
+  end
+  L-->>RS: step finished

@@ -1,0 +1,20 @@
+flowchart TD
+  start["resolve_collisions(system, par)"]
+  few{"fewer than 2 particles?"}
+  centres["copy the particle centres<br/>(counted as grid time)"]
+  grid["build collision_grid<br/>cells at least twice the largest radius<br/>one thread"]
+  detect["par_for over particles i, grain_collide<br/>each thread checks the later neighbours j of its own i<br/>and appends overlapping (i, j) to its own list"]
+  join["concatenate the per-thread lists<br/>sort by (i, j): same order as a sequential scan<br/>for any thread count or partitioner"]
+  any{"any pairs?"}
+  apply["apply_merges in (i, j) order<br/>one thread"]
+  compact["remove absorbed particles<br/>from every vector<br/>one thread"]
+  done["done"]
+
+  start --> few
+  few -->|"yes"| done
+  few -->|"no"| centres --> grid --> detect --> join --> any
+  any -->|"no, most steps"| done
+  any -->|"yes"| apply --> compact --> done
+
+  classDef par fill:#12331f,stroke:#3ddc84,color:#ffffff
+  class detect par
