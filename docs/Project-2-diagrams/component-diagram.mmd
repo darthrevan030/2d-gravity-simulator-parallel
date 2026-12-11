@@ -1,6 +1,6 @@
 flowchart LR
   ftest["ftest/ + scripts/ftest.sh<br/>(functional tests, every<br/>threads x partitioner pair)"]
-  perf["scripts/run_par_perf.sh,<br/>run_profile.sh + tools/<br/>(sweep, ranking, Amdahl, plots)"]
+  perf["scripts/run_par_perf.sh, run_profile.sh,<br/>partitioner_check.sh + tools/<br/>(sweep, ranking, Amdahl, plots)"]
   env[/"PARGRAV_THREADS, PARGRAV_PARTITIONER,<br/>PARGRAV_GRAIN_FORCE / MOVE / COLLIDE"/]
 
   subgraph tests["Test targets (GoogleTest)"]
@@ -9,6 +9,11 @@ flowchart LR
     utaos["utaos"]
     utcommon["utcommon"]
     testutil["testutil/<br/>reference_sim, scenarios"]
+  end
+
+  subgraph pargrav["pargrav (executable, the delivered program)"]
+    direction TB
+    pargmain["main.cpp<br/>(errors prefixed 'pargrav:')"]
   end
 
   subgraph soa["pargrav-soa (executable)"]
@@ -26,7 +31,7 @@ flowchart LR
   subgraph common["common (static library)"]
     direction TB
     simulation["simulation<br/>run_program, run_steps"]
-    parcfg["par_config<br/>par_config_from_env,<br/>thread_limit, par_for"]
+    parcfg["par_config<br/>par_config_from_env, resolve_threads,<br/>thread_limit, par_for"]
     grid["collision_grid<br/>find_overlapping_pairs"]
     rules["collision_rules, physics<br/>overlap test, merge, force, rebound"]
     io["progargs, input_parser,<br/>config_writer"]
@@ -36,12 +41,16 @@ flowchart LR
   tbb[("oneTBB<br/>global_control, task_arena, parallel_for,<br/>enumerable_thread_specific")]
   files[("input/input.txt<br/>init_config.txt<br/>final_config.txt")]
 
+  ftest --> pargrav
   ftest --> soa
   ftest --> aos
+  perf --> pargrav
   perf --> soa
   perf --> aos
   env -.->|"read once at start"| parcfg
 
+  pargmain --> simulation
+  pargmain -.->|"built from the soa/ sources"| soasys
   soamain --> simulation
   aosmain --> simulation
   soasys -->|"par_for"| parcfg

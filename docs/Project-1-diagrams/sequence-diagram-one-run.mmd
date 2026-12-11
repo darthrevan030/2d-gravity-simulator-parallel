@@ -1,0 +1,27 @@
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant M as main
+  participant PA as program_arguments
+  participant PW as parser / writer
+  participant PS as particle_system
+  participant CG as collision_grid
+
+  U->>M: grav-aos N W H dt
+  M->>PA: construct(argv)
+  PA-->>M: validated values (throws on error)
+  M->>PW: parse_input_stream(input/input.txt, box)
+  PW-->>M: valid particles, ids assigned
+  M->>PS: construct(particles)
+  PS->>CG: build grid
+  PS->>PS: process_collisions (merge pass)
+  M->>PW: write_config(init_config.txt)
+  M->>PS: simulate(N, dt, W, H)
+  loop N iterations
+    PS->>PS: compute_accelerations
+    PS->>PS: update_kinematics + apply_rebound
+    PS->>CG: build grid
+    PS->>PS: process_collisions (merge pass)
+  end
+  M->>PW: write_config(final_config.txt)
+  M-->>U: exit 0 (or message on stderr, exit 1)

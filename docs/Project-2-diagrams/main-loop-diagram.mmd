@@ -1,22 +1,25 @@
 flowchart TD
   args["check arguments"]
-  env["read PARGRAV_* variables<br/>threads, partitioner, grain sizes"]
-  limit["thread_limit: global_control + task_arena<br/>(only when PARGRAV_THREADS is set)"]
+  env["read PARGRAV_* variables<br/>threads (optional), partitioner, grain sizes"]
   input["read input/input.txt<br/>drop invalid particles, assign ids"]
+  resolve["resolve_threads<br/>PARGRAV_THREADS if set, otherwise 28 or 56<br/>by the number of objects (never above the CPUs)"]
+  limit["thread_limit: global_control + task_arena<br/>the rest of the run executes inside the arena"]
+  make["make_system: build the layout from the records"]
   first["collision pass"]
   init["write init_config.txt"]
   loop{"iterations left?"}
   gravity["1. gravity: acceleration of every particle<br/>par_for over particles, grain_force"]
   move["2. v = v + a·dt, then p = p + v·dt,<br/>then wall rebound<br/>par_for over particles, grain_move"]
-  grid["3a. build collision grid<br/>one thread"]
+  grid["3a. copy the centres, build collision grid<br/>one thread"]
   detect["3b. find overlapping pairs<br/>par_for over particles, grain_collide<br/>one pair list per thread"]
   join["3c. join and sort the pair lists<br/>one thread"]
   merge["3d. apply merges in (i, j) order,<br/>drop absorbed particles<br/>one thread, only when pairs were found"]
   final["write final_config.txt"]
+  prof["print per-phase totals to stderr<br/>(only in a PARGRAV_PROFILE build)"]
 
-  args --> env --> limit --> input --> first --> init --> loop
+  args --> env --> input --> resolve --> limit --> make --> first --> init --> loop
   loop -->|"yes"| gravity --> move --> grid --> detect --> join --> merge --> loop
-  loop -->|"no"| final
+  loop -->|"no"| final --> prof
 
   classDef par fill:#12331f,stroke:#3ddc84,color:#ffffff
   class gravity,move,detect par

@@ -1,20 +1,28 @@
 flowchart TD
   start["resolve_collisions(system, par)"]
   few{"fewer than 2 particles?"}
-  centres["copy the particle centres<br/>(counted as grid time)"]
-  grid["build collision_grid<br/>cells at least twice the largest radius<br/>one thread"]
-  detect["par_for over particles i, grain_collide<br/>each thread checks the later neighbours j of its own i<br/>and appends overlapping (i, j) to its own list"]
-  join["concatenate the per-thread lists<br/>sort by (i, j): same order as a sequential scan<br/>for any thread count or partitioner"]
+  centres["copy the particle centres<br/>(layout-specific, counted as grid time)"]
+
+  subgraph shared["find_overlapping_pairs (common, the same for SOA and AOS)"]
+    direction TB
+    grid["build collision_grid<br/>cells at least twice the largest radius<br/>one thread"]
+    detect["par_for over particles i, grain_collide<br/>each thread checks the later neighbours j of its own i<br/>and appends overlapping (i, j) to its own list"]
+    join["concatenate the per-thread lists<br/>sort by (i, j): same order as a sequential scan<br/>for any thread count or partitioner"]
+    grid --> detect --> join
+  end
+
   any{"any pairs?"}
-  apply["apply_merges in (i, j) order<br/>one thread"]
-  compact["remove absorbed particles<br/>from every vector<br/>one thread"]
+  skip["skip the pair when i or j was already absorbed"]
+  rank["winner: larger mass, then larger radius, then lower id<br/>winner.mass += loser.mass, winner.v += loser.v<br/>loser.mass = 0<br/>apply_merges in (i, j) order, one thread"]
+  compact["remove absorbed particles (mass 0)<br/>from every vector<br/>one thread"]
   done["done"]
 
   start --> few
   few -->|"yes"| done
-  few -->|"no"| centres --> grid --> detect --> join --> any
+  few -->|"no"| centres --> grid
+  join --> any
   any -->|"no, most steps"| done
-  any -->|"yes"| apply --> compact --> done
+  any -->|"yes"| skip --> rank --> compact --> done
 
   classDef par fill:#12331f,stroke:#3ddc84,color:#ffffff
   class detect par

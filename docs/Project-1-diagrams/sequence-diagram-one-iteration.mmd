@@ -1,0 +1,18 @@
+flowchart TD
+  start(["start of iteration"])
+  zero["a = 0 for every<br/>particle"]
+  nexti{"next i?"}
+  nextj{"next j > i?"}
+  force["F = G·mi·mj·(pj - pi) / |pj - pi|³"]
+  add["add F to i, subtract<br/>F from j"]
+  acc["a = ΣF / m, once<br/>per particle"]
+  kin["v = v + a·dt<br/>p = p + v·dt"]
+  walls["wall rebound:<br/>clamp inside box,<br/>flip velocity toward<br/>the wall"]
+  collide["collision pass (1.6)"]
+  done(["end of iteration"])
+
+  start --> zero --> nexti
+  nexti -->|"yes"| nextj
+  nextj -->|"yes"| force --> add --> nextj
+  nextj -->|"no"| nexti
+  nexti -->|"no"| acc --> kin --> walls --> collide --> done

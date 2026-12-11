@@ -1,0 +1,15 @@
+flowchart TD
+  args["check arguments"]
+  input["read input/input.txt<br/>drop invalid<br/>particles, assign<br/>ids"]
+  first["collision pass"]
+  init["write init_config.txt"]
+  loop{"iterations left?"}
+  gravity["1. gravity:<br/>acceleration of<br/>every particle"]
+  move["2. v = v + a·dt,<br/>then p = p + v·dt"]
+  walls["3. wall rebound"]
+  collide["4. collision pass"]
+  final["write<br/>final_config.txt"]
+
+  args --> input --> first --> init --> loop
+  loop -->|"yes"| gravity --> move --> walls --> collide --> loop
+  loop -->|"no"| final

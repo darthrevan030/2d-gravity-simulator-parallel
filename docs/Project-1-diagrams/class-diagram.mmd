@@ -1,0 +1,101 @@
+classDiagram
+  class program_arguments {
+    +program_name() string
+    +num_iterations() size_t
+    +width() double
+    +height() double
+    +time_step() double
+  }
+
+  class simulation_settings {
+    <<struct>>
+    +size_t iterations
+    +double width
+    +double height
+    +double time_step
+  }
+
+  class soa_free_functions["soa free functions"] {
+    <<namespace>>
+    +run_simulation()
+    +simulate_step()
+    +compute_accelerations()
+    +move_particles()
+    +bounce_off_walls()
+    +resolve_collisions()
+    +read_particles()
+    +write_particles()
+  }
+
+  class soa_particle_system["soa::particle_system"] {
+    <<struct>>
+    +vector~size_t~ id
+    +vector~double~ mass
+    +vector~double~ radius
+    +vector~double~ x, y
+    +vector~double~ vx, vy
+    +vector~double~ ax, ay
+  }
+
+  class collision_grid {
+    -double cell_
+    -size_t cols_
+    -size_t rows_
+    -vector~size_t~ start_
+    -vector~size_t~ members_
+    -vector~size_t~ cell_of_
+    +collision_grid(centres, max_radius)
+    +later_neighbours(i, out) void
+  }
+
+  class aos_particle_system["aos::particle_system"] {
+    -vector~particle~ particles_
+    +simulate(iterations, dt, width, height) void
+    +particles() vector
+    -compute_accelerations() vector~vec2d~
+    -process_collisions() void
+  }
+
+  class enclosure {
+    <<struct>>
+    +double width
+    +double height
+  }
+
+  class particle_record {
+    <<struct>>
+    +size_t id
+    +double mass
+    +double radius
+  }
+
+  class vec2d {
+    +double x
+    +double y
+    +norm2d() double
+  }
+
+  class point {
+    +double x
+    +double y
+  }
+
+  soa_free_functions ..> simulation_settings : reads
+  soa_free_functions ..> soa_particle_system : operates on
+  soa_free_functions ..> collision_grid : uses
+  aos_particle_system ..> collision_grid : uses
+  aos_particle_system ..> enclosure : uses
+  aos_particle_system o-- "0..*" particle_record : particles_
+  particle_record *-- vec2d : vel
+  particle_record *-- point : pos
+
+  style program_arguments fill:#0d0d14,stroke:#e060e0,color:#ffffff
+  style simulation_settings fill:#0d0d14,stroke:#8080f0,color:#ffffff
+  style soa_free_functions fill:#0d0d14,stroke:#a0e040,color:#ffffff
+  style soa_particle_system fill:#0d0d14,stroke:#f0c020,color:#ffffff
+  style collision_grid fill:#0d0d14,stroke:#a080f0,color:#ffffff
+  style aos_particle_system fill:#0d0d14,stroke:#f06060,color:#ffffff
+  style enclosure fill:#0d0d14,stroke:#30d0c0,color:#ffffff
+  style particle_record fill:#0d0d14,stroke:#30c070,color:#ffffff
+  style vec2d fill:#0d0d14,stroke:#20c0e0,color:#ffffff
+  style point fill:#0d0d14,stroke:#f09030,color:#ffffff

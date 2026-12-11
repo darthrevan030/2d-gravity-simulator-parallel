@@ -1,0 +1,28 @@
+flowchart TD
+  start(["collision pass"])
+  few{"fewer than 2<br/>particles?"}
+  grid["build collision_grid<br/>from centres and<br/>max radius"]
+  nexti{"next particle i?"}
+  neighbours["j in<br/>later_neighbours(i),<br/>ascending"]
+  nextj{"next j?"}
+  iabs{"i already<br/>absorbed?"}
+  jskip{"j absorbed, or<br/>no overlap?"}
+  winner["winner: larger<br/>mass,<br/>then larger radius,<br/>then lower id"]
+  merge["winner.mass +=<br/>loser.mass<br/>winner.v += loser.v<br/>loser.mass = 0"]
+  merged{"anything merged?"}
+  erase["erase every<br/>particle with mass<br/>0<br/>(one pass)"]
+  done(["return"])
+
+  start --> few
+  few -->|"yes"| done
+  few -->|"no"| grid --> nexti
+  nexti -->|"yes"| neighbours --> nextj
+  nexti -->|"no"| merged
+  nextj -->|"yes"| iabs
+  nextj -->|"no"| nexti
+  iabs -->|"yes"| nexti
+  iabs -->|"no"| jskip
+  jskip -->|"yes"| nextj
+  jskip -->|"no"| winner --> merge --> nextj
+  merged -->|"yes"| erase --> done
+  merged -->|"no"| done

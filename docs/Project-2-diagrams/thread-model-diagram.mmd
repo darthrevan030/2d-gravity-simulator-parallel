@@ -1,10 +1,13 @@
 flowchart TD
-  env["PARGRAV_THREADS = N"]
+  env{"PARGRAV_THREADS set?"}
+  given["N = the value<br/>(any N of at least 1, even above the CPU count)"]
+  deflt["N = default_threads(objects, available)<br/>28 below 1000 objects, 56 from 1000 up<br/>never more than the CPUs the job was given"]
+  resolve["resolve_threads: N is always set<br/>once the input has been read"]
   gc["tbb::global_control<br/>max_allowed_parallelism = N<br/>raises or lowers the limit on worker threads"]
-  arena["tbb::task_arena with N slots<br/>the whole run executes inside it"]
+  arena["tbb::task_arena with N slots<br/>the whole simulation executes inside it"]
   workers["N - 1 TBB worker threads + the main thread<br/>(N may be above the CPU count, e.g. 128 or 256)"]
   pf["par_for(n, grain, partitioner, body)"]
-  part{"partitioner"}
+  part{"partitioner<br/>(default: simple)"}
   simple["simple: splits until chunks are at most grain"]
   stat["static: one chunk per thread"]
   auto["auto: adaptive, grain is the smallest chunk"]
@@ -12,7 +15,9 @@ flowchart TD
 
   noarena["without the arena:<br/>the main thread's implicit arena has one slot per CPU,<br/>so N above the CPU count adds no threads"]
 
-  env --> gc --> arena --> workers --> pf --> part
+  env -->|"yes"| given --> resolve
+  env -->|"no"| deflt --> resolve
+  resolve --> gc --> arena --> workers --> pf --> part
   part --> simple --> tasks
   part --> stat --> tasks
   part --> auto --> tasks

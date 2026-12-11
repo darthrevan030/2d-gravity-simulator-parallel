@@ -10,8 +10,8 @@ classDiagram
 
   class par_config {
     <<struct>>
-    size_t threads = 0
-    partitioner_kind partitioner = auto_
+    optional~size_t~ threads
+    partitioner_kind partitioner = simple
     size_t grain_force = 1
     size_t grain_move = 256
     size_t grain_collide = 256
@@ -46,6 +46,14 @@ classDiagram
     +later_neighbours(i, out)
   }
 
+  class collision_rules {
+    <<free functions>>
+    overlaps(dx, dy, r1, r2) bool
+    first_absorbs_second(a, b) bool
+    is_absorbed(mass) bool
+    apply_merges(pairs, bodies)
+  }
+
   class soa_particle_system {
     <<soa::particle_system>>
     vector~size_t~ id
@@ -66,6 +74,8 @@ classDiagram
   class par_free_functions {
     <<free functions>>
     par_config_from_env() par_config
+    default_threads(objects, available) size_t
+    resolve_threads(cfg, objects) par_config
     limit_threads(cfg) optional~thread_limit~
     par_for(n, grain, kind, body)
     find_overlapping_pairs(centres, radii, par) vector~pair~
@@ -78,6 +88,7 @@ classDiagram
   par_free_functions ..> par_config : reads
   par_free_functions ..> thread_limit : creates
   par_free_functions ..> collision_grid : builds
+  par_free_functions ..> collision_rules : uses
   par_free_functions ..> run_settings : uses
   soa_particle_system ..|> simulation_layout
   aos_particle_system ..|> simulation_layout

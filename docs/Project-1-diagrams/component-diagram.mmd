@@ -1,0 +1,63 @@
+flowchart LR
+  ftest["ftest/ +<br/>scripts/ftest.sh<br/>(functional tests)"]
+
+  subgraph tests["Test targets (GoogleTest)"]
+    direction TB
+    utsoa["utsoa"]
+    utaos["utaos"]
+    utcommon["utcommon"]
+    testutil["testutil/<br/>reference_sim,<br/>scenarios"]
+  end
+
+  subgraph soa["grav-soa (executable)"]
+    direction TB
+    soamain["main.cpp"]
+    soasys["soa::particle_system<br/>+ free functions"]
+    fileio["file_io.cpp"]
+  end
+
+  subgraph aos["grav-aos (executable)"]
+    direction TB
+    aosmain["main.cpp"]
+    aossys["aos::particle_system<br/>integrate / collisions"]
+  end
+
+  subgraph common["common (static library)"]
+    direction TB
+    progargs["program_arguments"]
+    grid["collision_grid"]
+    parse["parse_input_stream"]
+    write["write_config"]
+    rules["collision_rules.hpp<br/>overlap test, merge"]
+    physics["physics.hpp<br/>force, kinematics,<br/>rebound"]
+  end
+
+  files[("input/input.txt<br/>init_config.txt<br/>final_config.txt")]
+
+  ftest -->|"runs and compares output"| soa
+  ftest -->|"runs and compares output"| aos
+
+  soamain --> soasys
+  soamain --> progargs
+  soasys --> fileio
+  soasys --> grid
+  fileio -.->|"reads / writes"| files
+
+  aosmain --> aossys
+  aosmain --> progargs
+  aosmain --> parse
+  aosmain --> write
+  aossys --> grid
+  aossys --> rules
+  aossys --> physics
+  parse -.->|"reads"| files
+  write -.->|"writes"| files
+
+  utsoa -->|"tests (recompiles soa sources)"| soasys
+  utaos -->|"tests (recompiles aos sources)"| aossys
+  utsoa --> testutil
+  utaos --> testutil
+  utsoa -->|"link"| common
+  utaos -->|"link"| common
+  utcommon -->|"tests"| common
+  utcommon -->|"link"| common

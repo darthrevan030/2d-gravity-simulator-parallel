@@ -1,0 +1,12 @@
+stateDiagram-v2
+  [*] --> Read : line in input.txt
+  Read --> Discarded : malformed, non-positive mass or radius, or outside the box
+  Read --> Alive : valid, id assigned
+  Alive --> Alive : moves, rebounds off a wall
+  Alive --> Alive : absorbs another particle
+  Alive --> Absorbed : overlaps a winner, mass set to 0
+  Absorbed --> Removed : compaction at the end of the pass
+  Alive --> Written : end of run
+  Discarded --> [*]
+  Removed --> [*]
+  Written --> [*]

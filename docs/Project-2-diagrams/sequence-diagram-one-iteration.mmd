@@ -20,7 +20,8 @@ sequenceDiagram
   T-->>L: all chunks done
 
   RS->>L: resolve_collisions(system, par)
-  L->>G: build grid from centres (main thread)
+  L->>L: copy the centres (main thread)
+  L->>G: find_overlapping_pairs: build grid from centres (main thread)
   L->>T: par_for(n, grain_collide, partitioner)
   par every thread, its own chunk of particles
     T->>G: later neighbours of i
