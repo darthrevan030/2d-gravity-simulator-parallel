@@ -1,0 +1,3 @@
+stage,layout,partitioner,threads,grain_force,grain_move,grain_collide,scenario,n,iterations,reps,time_s,time_sem_pct,energy_j,energy_sem_pct,power_w,final_objects
+full,pargrav,simple,default,1,default,default,1k,1000,500,50,0.139430,2.49,29.1404,1.55,208.997,478
+full,pargrav,simple,default,1,default,default,10k,10000,100,50,0.401164,0.65,107.4796,0.49,267.919,3623

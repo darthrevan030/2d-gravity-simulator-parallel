@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Functional tests for pargrav-aos and pargrav-soa (the real executables).
+# Functional tests for pargrav-aos, pargrav-soa and pargrav (the real executables).
 #
 # Usage: ./ftest.sh [--no-build] [--full] [--threads T,...] [--partitioners P,...]
-#   --no-build          use existing binaries in out/build/default/{aos,soa}/Release
+#   --no-build          use existing binaries in out/build/default/{aos,soa,pargrav}/Release
 #   --full              also run the instructor's 10K reference case (~1 min per configuration)
 #   --threads T,...     run the hand and reference cases once per PARGRAV_THREADS value
 #   --partitioners P,.. ... and once per PARGRAV_PARTITIONER value (simple, static, auto)
 # With both, every (threads, partitioner) pair runs. Without them the variables are unset (TBB
-# default thread count, auto partitioner). PARGRAV_* variables from the calling shell are ignored.
+# default thread count, the default partitioner). PARGRAV_* variables from the calling shell are ignored.
 #
 # Test groups
 #   1. Error cases      wrong argument count / bad values / missing input / bad PARGRAV_* value
-#                       -> exit code != 0, message on stderr prefixed "pargrav-xxx:"
+#                       -> exit code != 0, message on stderr prefixed "pargrav-xxx:" (or "pargrav:")
 #   2. Hand cases       ftest/cases/<name>/: small inputs, one rule each
 #   3. Reference cases  ftest/reference/<name>/: instructor's inputs and outputs
 #
@@ -53,8 +53,9 @@ fi
 
 AOS="$ROOT/out/build/default/aos/Release/pargrav-aos"
 SOA="$ROOT/out/build/default/soa/Release/pargrav-soa"
+PAR="$ROOT/out/build/default/pargrav/Release/pargrav"
 COMPARE="$ROOT/tools/compare.py"
-for b in "$AOS" "$SOA"; do
+for b in "$AOS" "$SOA" "$PAR"; do
   [[ -x "$b" ]] || { echo "missing binary: $b" >&2; exit 1; }
 done
 
@@ -98,11 +99,11 @@ echo "== 1. Error cases"
 VALID_INPUT="$TMP/valid_input.txt"
 echo "10.0 1.0 50.0 50.0 0.0 0.0" >"$VALID_INPUT"
 
-# error_case <name> <args...>: both binaries must fail with a prefixed stderr message
+# error_case <name> <args...>: all binaries must fail with a prefixed stderr message
 error_case() {
   local name="$1"; shift
   local bin exe d
-  for bin in "$AOS" "$SOA"; do
+  for bin in "$AOS" "$SOA" "$PAR"; do
     exe="$(basename "$bin")"
     d="$(fresh_dir "err_${exe}_${name}" "$VALID_INPUT")"
     if run_in "$d" "$bin" "$@"; then
@@ -148,7 +149,7 @@ env_error_case "env_grain_move_fraction"  PARGRAV_GRAIN_MOVE=1.5
 env_error_case "env_grain_collide_text"   PARGRAV_GRAIN_COLLIDE=8x
 
 # Team decision: missing input/input.txt is an error (not specified in the statement).
-for bin in "$AOS" "$SOA"; do
+for bin in "$AOS" "$SOA" "$PAR"; do
   exe="$(basename "$bin")"
   d="$(fresh_dir "err_${exe}_no_input")"
   if ! run_in "$d" "$bin" 10 100 100 0.1 && [[ -s "$d/stderr.txt" ]]; then
@@ -159,13 +160,13 @@ for bin in "$AOS" "$SOA"; do
 done
 
 # ---------------------------------------------------------------------------
-# run_case <case dir>: run both binaries on the case once per configuration, compare with
+# run_case <case dir>: run all binaries on the case once per configuration, compare with
 # expected/, and with more than one configuration check each output equals the first one's
 run_case() {
   local case_dir="$1" name bin exe cfg d f msg start secs first first_label
   name="$(basename "$case_dir")"
   read -r -a args <"$case_dir/args"
-  for bin in "$AOS" "$SOA"; do
+  for bin in "$AOS" "$SOA" "$PAR"; do
     exe="$(basename "$bin")"
     first=""
     for cfg in "${CONFIGS[@]}"; do
@@ -190,6 +191,16 @@ run_case() {
       [[ -n "$first" ]] || { first="$d"; first_label="$LABEL"; }
       ok "$exe $name$LABEL (${secs}s)"
     done
+  done
+  # pargrav is built from the SOA sources, so it must give exactly pargrav-soa's output
+  for cfg in "${CONFIGS[@]}"; do
+    use_config "$cfg"
+    local suffix="${name}_${cfg//[^A-Za-z0-9]/_}" same=1
+    [[ -d "$TMP/pargrav-soa_$suffix" && -d "$TMP/pargrav_$suffix" ]] || continue
+    for f in init_config.txt final_config.txt; do
+      cmp -s "$TMP/pargrav-soa_$suffix/$f" "$TMP/pargrav_$suffix/$f" || same=0
+    done
+    if (( same )); then ok "pargrav = pargrav-soa $name$LABEL"; else fail "pargrav differs from pargrav-soa: $name$LABEL"; fi
   done
   RUN_ENV=()
 }

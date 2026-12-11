@@ -37,7 +37,8 @@ jobs:
       - name: Test
         run: ctest --preset ${{ matrix.config }} --output-on-failure
 
-      # The real executables against the instructor's references, including the 10K case
+      # The real executables (pargrav, pargrav-aos, pargrav-soa) against the instructor's references,
+      # including the 10K case; pargrav must also match pargrav-soa byte for byte
       - name: Functional tests
         if: matrix.config == 'release'
         run: scripts/ftest.sh --no-build --full

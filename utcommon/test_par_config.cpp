@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <oneapi/tbb/global_control.h>
+#include <oneapi/tbb/info.h>
 #include <oneapi/tbb/task_arena.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -40,8 +42,8 @@ par_config from_vars(std::map<std::string, std::string> const & vars) {
 }
 
 void expect_defaults(par_config const & cfg) {
-  EXPECT_EQ(cfg.threads, 0U);
-  EXPECT_EQ(cfg.partitioner, partitioner_kind::auto_);
+  EXPECT_FALSE(cfg.threads.has_value());  // unset: chosen from the number of objects
+  EXPECT_EQ(cfg.partitioner, partitioner_kind::simple);
   EXPECT_EQ(cfg.grain_force, 1U);
   EXPECT_EQ(cfg.grain_move, 256U);
   EXPECT_EQ(cfg.grain_collide, 256U);
@@ -57,7 +59,7 @@ TEST(ParConfigFromEnv, ReadsEveryVariable) {
                               {"PARGRAV_GRAIN_FORCE", "64"},
                               {"PARGRAV_GRAIN_MOVE", "128"},
                               {"PARGRAV_GRAIN_COLLIDE", "1024"}});
-  EXPECT_EQ(cfg.threads, 8U);
+  EXPECT_EQ(cfg.threads, 8U);  // compared as an optional: unset would not equal 8
   EXPECT_EQ(cfg.partitioner, partitioner_kind::static_);
   EXPECT_EQ(cfg.grain_force, 64U);
   EXPECT_EQ(cfg.grain_move, 128U);
@@ -70,11 +72,16 @@ TEST(ParConfigFromEnv, ReadsEachPartitionerName) {
   EXPECT_EQ(from_vars({{"PARGRAV_PARTITIONER", "auto"}}).partitioner, partitioner_kind::auto_);
 }
 
+TEST(ParConfigFromEnv, ExplicitFiftySixIsNotTheSameAsUnset) {
+  auto const cfg = from_vars({{"PARGRAV_THREADS", "56"}});
+  EXPECT_EQ(cfg.threads, 56U);  // compared as an optional: unset would not equal 56
+}
+
 TEST(ParConfigFromEnv, OneVariableLeavesTheOthersAtTheirDefaults) {
   auto const cfg = from_vars({{"PARGRAV_GRAIN_MOVE", "32"}});
   EXPECT_EQ(cfg.grain_move, 32U);
-  EXPECT_EQ(cfg.threads, 0U);
-  EXPECT_EQ(cfg.partitioner, partitioner_kind::auto_);
+  EXPECT_FALSE(cfg.threads.has_value());
+  EXPECT_EQ(cfg.partitioner, partitioner_kind::simple);
   EXPECT_EQ(cfg.grain_force, 1U);
   EXPECT_EQ(cfg.grain_collide, 256U);
 }
@@ -112,19 +119,72 @@ TEST(ParConfigFromEnv, MessageNamesTheVariableAndValue) {
 
 // The real environment: set one variable, read it, then remove it again
 TEST(ParConfigFromEnv, ReadsTheProcessEnvironment) {
-  ASSERT_EQ(setenv("PARGRAV_PARTITIONER", "simple", 1), 0);
-  EXPECT_EQ(common::par_config_from_env().partitioner, partitioner_kind::simple);
+  ASSERT_EQ(setenv("PARGRAV_PARTITIONER", "static", 1), 0);  // not the default, so it proves the variable was read
+  EXPECT_EQ(common::par_config_from_env().partitioner, partitioner_kind::static_);
   ASSERT_EQ(setenv("PARGRAV_PARTITIONER", "nope", 1), 0);
   EXPECT_THROW((void) common::par_config_from_env(), std::invalid_argument);
   ASSERT_EQ(unsetenv("PARGRAV_PARTITIONER"), 0);
-  EXPECT_EQ(common::par_config_from_env().partitioner, partitioner_kind::auto_);
+  EXPECT_EQ(common::par_config_from_env().partitioner, partitioner_kind::simple);
 }
 
 std::size_t active_parallelism() {
   return tbb::global_control::active_value(tbb::global_control::max_allowed_parallelism);
 }
 
-TEST(LimitThreads, ZeroThreadsSetsNoCap) {
+// A stan node: 112 CPUs, 56 of them physical cores
+constexpr std::size_t stan_cpus = 112;
+
+TEST(DefaultThreads, FewerThanAThousandObjectsGetTwentyEight) {
+  EXPECT_EQ(common::default_threads(999, stan_cpus), 28U);
+  EXPECT_EQ(common::default_threads(100, stan_cpus), 28U);
+  EXPECT_EQ(common::default_threads(1, stan_cpus), 28U);
+}
+
+TEST(DefaultThreads, AThousandObjectsOrMoreGetFiftySix) {
+  EXPECT_EQ(common::default_threads(1000, stan_cpus), 56U);
+  EXPECT_EQ(common::default_threads(1001, stan_cpus), 56U);
+  EXPECT_EQ(common::default_threads(10000, stan_cpus), 56U);
+}
+
+TEST(DefaultThreads, NeverMoreThanTheCpusAvailable) {
+  EXPECT_EQ(common::default_threads(999, 8), 8U);
+  EXPECT_EQ(common::default_threads(1000, 8), 8U);
+  EXPECT_EQ(common::default_threads(999, 28), 28U);
+  EXPECT_EQ(common::default_threads(1000, 40), 40U);
+  EXPECT_EQ(common::default_threads(1000, 1), 1U);
+}
+
+TEST(DefaultThreads, DefaultsToWhatTbbWouldUse) {
+  auto const tbb_default = static_cast<std::size_t>(std::max(1, tbb::info::default_concurrency()));
+  EXPECT_EQ(common::default_threads(999), std::min<std::size_t>(28, tbb_default));
+  EXPECT_EQ(common::default_threads(1000), std::min<std::size_t>(56, tbb_default));
+}
+
+TEST(ResolveThreads, UnsetThreadsFollowTheObjectCount) {
+  EXPECT_EQ(common::resolve_threads(par_config{}, 999, stan_cpus).threads, 28U);
+  EXPECT_EQ(common::resolve_threads(par_config{}, 1000, stan_cpus).threads, 56U);
+}
+
+TEST(ResolveThreads, ASetCountWinsOverTheObjectCount) {
+  EXPECT_EQ(common::resolve_threads(from_vars({{"PARGRAV_THREADS", "8"}}), 10000, stan_cpus).threads, 8U);
+  EXPECT_EQ(common::resolve_threads(from_vars({{"PARGRAV_THREADS", "56"}}), 100, stan_cpus).threads, 56U);
+  EXPECT_EQ(common::resolve_threads(from_vars({{"PARGRAV_THREADS", "28"}}), 10000, stan_cpus).threads, 28U);
+}
+
+TEST(ResolveThreads, ASetCountMayExceedTheCpus) {
+  EXPECT_EQ(common::resolve_threads(from_vars({{"PARGRAV_THREADS", "256"}}), 1000, stan_cpus).threads, 256U);
+}
+
+TEST(ResolveThreads, LeavesTheOtherSettingsAlone) {
+  auto const cfg = common::resolve_threads(
+      from_vars({{"PARGRAV_PARTITIONER", "static"}, {"PARGRAV_GRAIN_MOVE", "32"}}), 1000, stan_cpus);
+  EXPECT_EQ(cfg.partitioner, partitioner_kind::static_);
+  EXPECT_EQ(cfg.grain_force, 1U);
+  EXPECT_EQ(cfg.grain_move, 32U);
+  EXPECT_EQ(cfg.grain_collide, 256U);
+}
+
+TEST(LimitThreads, UnsetThreadsSetNoCap) {
   EXPECT_FALSE(common::limit_threads(par_config{}).has_value());
 }
 

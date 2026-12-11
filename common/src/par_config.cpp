@@ -46,7 +46,9 @@ namespace common {
 
   par_config par_config_from_env(env_lookup const & lookup) {
     par_config cfg;
-    cfg.threads = count_or(lookup, "PARGRAV_THREADS", cfg.threads);
+    if (auto const threads = lookup("PARGRAV_THREADS")) {
+      cfg.threads = parse_count("PARGRAV_THREADS", *threads);
+    }
     if (auto const part = lookup("PARGRAV_PARTITIONER")) {
       cfg.partitioner = parse_partitioner(*part);
     }
@@ -71,8 +73,8 @@ namespace common {
       arena_{static_cast<int>(std::min<std::size_t>(threads, std::numeric_limits<int>::max()))} { }
 
   std::optional<thread_limit> limit_threads(par_config const & cfg) {
-    if (cfg.threads == 0) { return std::nullopt; }
-    return std::optional<thread_limit>{std::in_place, cfg.threads};
+    if (not cfg.threads) { return std::nullopt; }
+    return std::optional<thread_limit>{std::in_place, *cfg.threads};
   }
 
 }  // namespace common

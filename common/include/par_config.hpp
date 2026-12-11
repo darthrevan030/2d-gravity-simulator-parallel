@@ -3,10 +3,12 @@
 
 #include <oneapi/tbb/blocked_range.h>
 #include <oneapi/tbb/global_control.h>
+#include <oneapi/tbb/info.h>
 #include <oneapi/tbb/parallel_for.h>
 #include <oneapi/tbb/partitioner.h>
 #include <oneapi/tbb/task_arena.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -18,13 +20,30 @@ namespace common {
 /// Which TBB partitioner `par_for` uses to split a range.
 enum class partitioner_kind { simple, static_, auto_ };
 
-/// Parallel tuning knobs shared by both layouts. A thread count of 0 means the TBB default.
-/// All grain sizes must be at least 1. A gravity row is O(n) work, so its grain stays at 1; a move
+/// The CPUs TBB would use by default, which follows the CPUs the job was given (Slurm, affinity).
+[[nodiscard]] inline std::size_t available_threads() {
+  return static_cast<std::size_t>(std::max(1, tbb::info::default_concurrency()));
+}
+
+/// The thread count used when PARGRAV_THREADS is not set, for an input of `objects` particles. On an
+/// avignon `stan` node, 56 (the physical cores) was fastest and used the least energy from 1,000
+/// objects up, while below that the extra threads cost more than they save (28 won at 100 objects:
+/// perf/results/project-2). Never more than `available`, so a small allocation is not oversubscribed.
+[[nodiscard]] inline std::size_t default_threads(std::size_t objects,
+                                                 std::size_t available = available_threads()) {
+  constexpr std::size_t many_objects = 1000;
+  return std::min<std::size_t>(objects < many_objects ? 28 : 56, available);
+}
+
+/// Parallel tuning knobs shared by both layouts. `threads` is empty until PARGRAV_THREADS sets it;
+/// `resolve_threads` then fills it in from the number of objects. The other defaults are the best
+/// configuration of the full sweep (SOA, `simple`, grain 1), so the program runs at its best with no
+/// PARGRAV_* variable set. All grain sizes must be at least 1. A gravity row is O(n) work, so its grain stays at 1; a move
 /// or collision-detection row is a few nanoseconds, so smaller chunks than 256 cost more to
 /// schedule than they save (measured on 1K and 10K particles: 1K gets faster, 10K is unchanged).
 struct par_config {
-  std::size_t threads = 0;
-  partitioner_kind partitioner = partitioner_kind::auto_;
+  std::optional<std::size_t> threads;
+  partitioner_kind partitioner = partitioner_kind::simple;
   std::size_t grain_force = 1;
   std::size_t grain_move = 256;
   std::size_t grain_collide = 256;
@@ -41,6 +60,14 @@ using env_lookup = std::function<std::optional<std::string>(std::string const &)
 
 /// Same, reading the real environment. Call it once in `main`, before any thread starts.
 [[nodiscard]] par_config par_config_from_env();
+
+/// `cfg` with `threads` set: kept as it is when PARGRAV_THREADS gave a value (even 56), otherwise
+/// `default_threads(objects, available)`. Call it once the input has been read.
+[[nodiscard]] inline par_config resolve_threads(par_config cfg, std::size_t objects,
+                                                std::size_t available = available_threads()) {
+  if (not cfg.threads) { cfg.threads = default_threads(objects, available); }
+  return cfg;
+}
 
 /// Sets the number of threads TBB uses to `threads`, for as long as the object lives. The cap alone
 /// (`tbb::global_control`) can only lower the count: the implicit arena of the calling thread has
@@ -62,7 +89,7 @@ private:
 };
 
 /// Caps TBB at `cfg.threads` threads for as long as the result lives, so keep it in a variable in
-/// `main`. Empty (no cap, TBB default) when `cfg.threads` is 0.
+/// `main`. Empty (no cap, TBB default) when `cfg.threads` is unset.
 [[nodiscard]] std::optional<thread_limit> limit_threads(par_config const & cfg);
 
 /// Calls `body(begin, end)` on sub-ranges that together cover [0, n) exactly once, in parallel.

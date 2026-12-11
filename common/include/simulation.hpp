@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "enclosure.hpp"
@@ -78,12 +79,15 @@ namespace common {
     try {
       std::vector<std::string> const args{argv.begin(), argv.end()};
       program_arguments const progargs{args};
-      run_settings const run{progargs.num_iterations(), progargs.time_step(),
-                             enclosure{progargs.width(), progargs.height()}, par_config_from_env()};
-      auto limit = limit_threads(run.par);  // the thread count holds until we return
+      run_settings run{progargs.num_iterations(), progargs.time_step(),
+                       enclosure{progargs.width(), progargs.height()}, par_config_from_env()};
+      // read before the limit is set: an unset PARGRAV_THREADS depends on the number of objects
+      auto records = read_input_file(run.box);
+      run.par      = resolve_threads(run.par, records.size());
+      auto limit   = limit_threads(run.par);  // the thread count holds until we return
 
       auto const simulate = [&] {
-        auto system = make_system(read_input_file(run.box));
+        auto system = make_system(std::move(records));
         resolve_collisions(system, run.par);  // particles that overlap at the start merge first
         write_output_file("init_config.txt", to_records(system), run);
         run_steps(system, run);

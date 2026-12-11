@@ -1,13 +1,14 @@
 # 2D Gravity Simulator
 
 C++23 simulation of gravitationally interacting objects in a closed 2D enclosure, for the Computer
-Architecture course at UC3M, parallelised with Intel oneTBB (Project 2). Two implementations of the
-same simulation are built from this repository:
+Architecture course at UC3M, parallelised with Intel oneTBB (Project 2). Three executables are built
+from this repository:
 
 | Executable | Particle storage |
 |---|---|
-| `pargrav-aos` | array of structures (one `particle` struct per object) |
-| `pargrav-soa` | structure of arrays (one vector per attribute) |
+| `pargrav` | the delivered program: the structure-of-arrays layout, which won the evaluation |
+| `pargrav-aos` | array of structures (one `particle` struct per object), kept for the evaluation |
+| `pargrav-soa` | structure of arrays (one vector per attribute), kept for the evaluation; `pargrav` is built from its sources |
 
 The Project 1 sequential version is the `Project-1-Delivered` tag.
 
@@ -22,7 +23,7 @@ cmake --preset default            # Ninja Multi-Config, build tree in out/build/
 cmake --build --preset release    # or: debug
 ```
 
-Binaries: `out/build/default/{aos,soa}/Release/pargrav-{aos,soa}`. Release builds use `-O3` with fast-math
+Binaries: `out/build/default/{pargrav,aos,soa}/Release/pargrav{,-aos,-soa}`. Release builds use `-O3` with fast-math
 flags (see `CMakePresets.json`); all builds use `-Wall -Wextra -Wpedantic -Wconversion
 -Wsign-conversion` as errors. The `clang-tidy` preset (`cmake --preset clang-tidy`, then
 `--preset clang-tidy-release`) builds with clang-tidy enabled.
@@ -32,15 +33,15 @@ flags (see `CMakePresets.json`); all builds use `-Wall -Wextra -Wpedantic -Wconv
 ```bash
 mkdir -p run/input && cp input/input1K.txt run/input/input.txt
 cd run
-../out/build/default/soa/Release/pargrav-soa <num_iterations> <width> <height> <time_step>
-# e.g. PARGRAV_THREADS=8 ../out/build/default/soa/Release/pargrav-soa 500 1000 1000 0.25
+../out/build/default/pargrav/Release/pargrav <num_iterations> <width> <height> <time_step>
+# e.g. PARGRAV_THREADS=8 ../out/build/default/pargrav/Release/pargrav 500 1000 1000 0.25
 ```
 
 - **Input:** `input/input.txt` in the current directory, one object per line: `mass radius x y vx vy`.
   Invalid objects are dropped. Examples are in `input/` (`input1.txt`, `input1K.txt`, `input10K.txt`).
 - **Output**, in the current directory: `init_config.txt` (after the initial collision pass) and
   `final_config.txt`. Both start with `width height time_step count`, then one line per object:
-  `id: m r x y vx vy`. Both executables give the same results.
+  `id: m r x y vx vy`. All the executables give the same results.
 - **Errors** (wrong arguments, bad `PARGRAV_*` value, missing input): a message on stderr prefixed with
   the executable name, and a non-zero exit code.
 
@@ -51,11 +52,19 @@ least 1 (or a partitioner name), otherwise the program stops with an error.
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `PARGRAV_THREADS` | number of threads; may be above the number of CPUs | TBB default (all cores) |
-| `PARGRAV_PARTITIONER` | `simple`, `static` or `auto` | `auto` |
+| `PARGRAV_THREADS` | number of threads; may be above the number of CPUs | by input size, see below |
+| `PARGRAV_PARTITIONER` | `simple`, `static` or `auto` | `simple` |
 | `PARGRAV_GRAIN_FORCE` | grain size of the gravity loop | 1 |
 | `PARGRAV_GRAIN_MOVE` | grain size of the move and walls loop | 256 |
 | `PARGRAV_GRAIN_COLLIDE` | grain size of the overlap detection loop | 256 |
+
+**Default thread count.** When `PARGRAV_THREADS` is unset, the number of valid objects in the input
+chooses it: fewer than 1,000 objects get `min(28, T)` threads, 1,000 or more get `min(56, T)`, where `T` is
+what TBB would use by default (the CPUs the job was given). On an avignon `stan` node 56 is the number of
+physical cores and 28 is half of them: below 1,000 objects the extra threads cost more than they save
+(100 objects: 0.101 s and 26 J on 28 threads, 0.111 s and 34 J on 56), above it 56 wins (10,000 objects:
+0.354 s and 110 J on 28, 0.251 s and 87 J on 56). A set `PARGRAV_THREADS` always wins, even `56`. The rule
+is in `run_program`, so `pargrav`, `pargrav-aos` and `pargrav-soa` all follow it.
 
 `PARGRAV_THREADS` is applied with a `tbb::global_control` plus a `tbb::task_arena` of the same size.
 The cap alone can only lower TBB's default of one thread per CPU; the arena is what allows more.
@@ -138,7 +147,8 @@ diagrams are in `docs/Project-1-diagrams/`.
 
 ```text
 common/       static library shared by both versions (input, output, physics, collisions, par_config)
-aos/, soa/    the two executables (pargrav-aos, pargrav-soa)
+aos/, soa/    pargrav-aos and pargrav-soa
+pargrav/      pargrav: main.cpp only, the rest is built from soa/
 utcommon/, utaos/, utsoa/, testutil/    unit tests and their helpers
 ftest/        functional tests: cases/ (hand-made) and reference/ (instructor's 1k, 10k)
 scripts/      build, test and cluster job scripts (utest, ftest, run_par_perf, run_profile, ...)
