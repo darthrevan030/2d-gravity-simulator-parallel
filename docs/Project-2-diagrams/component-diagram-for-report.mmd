@@ -1,0 +1,28 @@
+%%{init: {"themeVariables": {"fontSize": "20px"}, "flowchart": {"wrappingWidth": 700, "nodeSpacing": 30, "rankSpacing": 60}}}%%
+flowchart TB
+  exe["<b>Executables</b><br/>pargrav (delivered, soa/ sources)  ·  pargrav-soa  ·  pargrav-aos"]
+
+  subgraph common["common/"]
+    sim["simulation<br/>run_program, run_steps"]
+    grid["collision_grid<br/>find pairs"]
+    rules["collision_rules, physics"]
+    par["par_config<br/>threads, par_for"]
+    io["progargs, input_parser,<br/>config_writer"]
+    prof["profile"]
+  end
+
+  tbb[("oneTBB")]
+
+  exe --> sim
+  exe --> grid
+  exe --> rules
+  exe -->|"par_for"| par
+  sim --> io
+  sim --> prof
+  sim --> par
+  grid --> par
+  par ==> tbb
+  grid ==> tbb
+
+  classDef p fill:#12331f,stroke:#3ddc84,color:#ffffff
+  class par,grid,tbb p
