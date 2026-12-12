@@ -1,5 +1,3 @@
-// particle record
-
 #ifndef COMMON_PARTICLE_RECORD_HPP
 #define COMMON_PARTICLE_RECORD_HPP
 

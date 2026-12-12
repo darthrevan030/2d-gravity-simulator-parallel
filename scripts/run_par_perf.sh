@@ -8,9 +8,9 @@
 # Measures time and energy of the parallel builds on compute nodes, over layouts, partitioners,
 # thread counts and grain sizes (needs the release build). Run on the frontend without sbatch.
 # Same structure as run_perf.sh: jobs are capped at 10 minutes and at a few per user, so there is
-# one job per (layout, partitioner, threads) (or per grain_force value too, with --split-grain),
-# submitted one at a time by a background loop on the frontend. Inside a job the grain sizes and the two inputs are looped over. Progress:
-# slurm-out/parperf-batch-<batch>.log
+# one job per (layout, partitioner, threads), or per grain_force value too with --split-grain. A
+# background loop on the frontend submits them one at a time; inside a job the grain sizes and the
+# two inputs are looped over. Progress: slurm-out/parperf-batch-<batch>.log
 #
 # Usage: scripts/run_par_perf.sh --stage N [options]
 #   --stage N           0..3 or full, sets the defaults below (the report's evaluation stages, or

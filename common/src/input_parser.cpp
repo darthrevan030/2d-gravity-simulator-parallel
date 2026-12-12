@@ -23,12 +23,12 @@ std::optional<particle_record> parse_line(std::string const & line , enclosure c
   if (!(iss >> mass >> radius >> posx >> posy >> velx >> vely)) {
      return std::nullopt;
     
-    }   // check if there are 6 parameters on the line
+    }   // fewer than 6 numbers on the line
 
   char extra = 0;
   if (iss >> extra) { 
     
-    return std::nullopt; }       // check if there is anything left on teh line
+    return std::nullopt; }       // more than 6 values on the line
 
 
   if (!(std::isfinite(mass) and std::isfinite(radius)  and std::isfinite(posx)  and std::isfinite(posy)  and std::isfinite(velx) and std::isfinite(vely))) { 
