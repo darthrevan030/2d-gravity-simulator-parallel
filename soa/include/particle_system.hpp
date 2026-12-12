@@ -3,67 +3,62 @@
 
 #include <cstddef>
 #include <vector>
-#include <gsl/gsl> // gives gsl::at (safe "x[i] and gsl::index - the type for positions")
-#include "particle_record.hpp" // common::particle_record: one particle as the shared parser and writer see it
-#include "par_config.hpp" // common::par_config and common::par_for: Sam's threads, partitioner and grain-size settings
-#include "simulation.hpp" // common::run_settings: iterations, dt, box and parallel settings of a run
+#include <gsl/gsl> // gsl::at, gsl::index
+#include "particle_record.hpp" // common::particle_record
+#include "par_config.hpp" // common::par_config, common::par_for
+#include "simulation.hpp" // common::run_settings
 
 
 namespace soa {
-    // values of one particle exaclty as it appears on one line of the input file
-    // used to check a particle before it is added to the log
+    // The input values of one particle, in the form add_particle takes them.
     struct particle_values{
-        double mass = 0.0; // m
-        double radius = 0.0; // r
-        double x = 0.0; // x coordinate position
-        double y = 0.0; // y coordinate position
-        double vx = 0.0; // volocity of x component
-        double vy = 0.0; // velocity of y component
+        double mass = 0.0;
+        double radius = 0.0;
+        double x = 0.0;
+        double y = 0.0;
+        double vx = 0.0;
+        double vy = 0.0;
     };
 
-    // one vectory per property - all particles stored as a "stucture of arrays"
-    // particle number k is as position k in every vector and k is id so every vector must always have the same length
+    // Structure of arrays: particle k is at index k of every vector, so all vectors always have the
+    // same length.
     struct particle_system{
-        std::vector<std::size_t> id; // original id of each particle, printed in the output files
-        std::vector<double> mass; // mass[k] = mass of particle k
-        std::vector<double> radius; // radius[k] = radius of particle k
-        std::vector<double> x; // position of x coords
-        std::vector<double> y; // position of y coords
-        std::vector<double> vx; // velocity of x components
-        std::vector<double> vy; // velocity of y components
-        std::vector<double> ax; // accelortation of x components
-        std::vector<double> ay; // acceleration of y components
+        std::vector<std::size_t> id; // the input id, written to the output; has gaps where input lines were discarded
+        std::vector<double> mass;
+        std::vector<double> radius;
+        std::vector<double> x;
+        std::vector<double> y;
+        std::vector<double> vx;
+        std::vector<double> vy;
+        std::vector<double> ax; // set by compute_accelerations, read by move_and_bounce
+        std::vector<double> ay;
     };
 
-    // append particle to end of every vector, starts: a=0
+    // Appends a particle with zero acceleration; its id is the current particle count.
     void add_particle(particle_system & system, particle_values const & p);
 
-    // # of particles in system
     [[nodiscard]] std::size_t particle_count(particle_system const & system);
 
-    // removes every particle whose mass was set to 0 (absorbed) from ALL vectors, keeping the order
+    // Removes every absorbed particle (mass 0) from all vectors, keeping the order.
     void remove_absorbed(particle_system & system);
 
-    // checks every pair in id order, merges the ones that overlap, then removes the absorbed particles
-    // par: grain_collide/partitioner for the overlap search; defaults if left out
-    void resolve_collisions(particle_system & system, common::par_config const & par = common::par_config{}); 
-    
-    // one pass over the particle: each moves (velocity, then position) and then bounce off the walls
-    // run: dt, the box and grain_move/partitioner (common::run_settings, the same settings AOS gets)
+    // Merges every overlapping pair, then removes the absorbed particles. `par` sets the grain
+    // size and partitioner of the overlap search.
+    void resolve_collisions(particle_system & system, common::par_config const & par = common::par_config{});
+
+    // Velocity, then position, then the wall rebound, for every particle. Uses run.dt, run.box
+    // and the move grain size and partitioner of run.par.
     void move_and_bounce(particle_system & system, common::run_settings const & run);
 
-    // gravity: sets every particles acceleration from the pull of all the others
-    void compute_accelerations(particle_system & system, common::par_config const & par = common::par_config{}); // par: how to split the loop; "= ..." means callers can leave it out and get the defaults
+    // Sets every particle's acceleration from the gravity of all the others.
+    void compute_accelerations(particle_system & system, common::par_config const & par = common::par_config{});
 
-    // the step order (gravity --> velocity and position --> walls --> collisions) and the loop over the
-    // iterations are common::run_step / common::run_steps, shared with AOS; they call the functions above
+    // The step order and the loop over the iterations are common::run_step / common::run_steps.
 
-    // builds the vectors from records the common parser produced, keeping each record's id
+    // Builds the system from the parsed records, keeping each record's id.
     [[nodiscard]] particle_system from_records(std::vector<common::particle_record> const & records);
 
-    // turns the vectors back into records, in order, so the common writer can print them
+    // The particles as records, in order, for the common writer.
     [[nodiscard]] std::vector<common::particle_record> to_records(particle_system const & system);
 }
 #endif
-
-

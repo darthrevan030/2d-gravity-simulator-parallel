@@ -25,10 +25,9 @@ enum class partitioner_kind { simple, static_, auto_ };
   return static_cast<std::size_t>(std::max(1, tbb::info::default_concurrency()));
 }
 
-/// The thread count used when PARGRAV_THREADS is not set, for an input of `objects` particles. On an
-/// avignon `stan` node, 56 (the physical cores) was fastest and used the least energy from 1,000
-/// objects up, while below that the extra threads cost more than they save (28 won at 100 objects:
-/// perf/results/project-2). Never more than `available`, so a small allocation is not oversubscribed.
+/// The thread count used when PARGRAV_THREADS is not set, for `objects` particles. On a `stan` node,
+/// 56 (the physical cores) was fastest and used the least energy from 1,000 objects up; below that
+/// 28 won (perf/results/project-2). Never more than `available`.
 [[nodiscard]] inline std::size_t default_threads(std::size_t objects,
                                                  std::size_t available = available_threads()) {
   constexpr std::size_t many_objects = 1000;
@@ -37,10 +36,10 @@ enum class partitioner_kind { simple, static_, auto_ };
 
 /// Parallel tuning knobs shared by both layouts. `threads` is empty until PARGRAV_THREADS sets it;
 /// `resolve_threads` then fills it in from the number of objects. The other defaults are the best
-/// configuration of the full sweep (SOA, `simple`, grain 1), so the program runs at its best with no
-/// PARGRAV_* variable set. All grain sizes must be at least 1. A gravity row is O(n) work, so its grain stays at 1; a move
-/// or collision-detection row is a few nanoseconds, so smaller chunks than 256 cost more to
-/// schedule than they save (measured on 1K and 10K particles: 1K gets faster, 10K is unchanged).
+/// configuration of the full sweep (`simple` partitioner, gravity grain 1), so no PARGRAV_* variable
+/// is needed. All grain sizes must be at least 1. A gravity row is O(n) work, so its grain is 1; a
+/// move or collision-detection row takes a few nanoseconds, so chunks smaller than 256 cost more to
+/// schedule than they save (256 was faster at 1K particles and unchanged at 10K).
 struct par_config {
   std::optional<std::size_t> threads;
   partitioner_kind partitioner = partitioner_kind::simple;

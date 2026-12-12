@@ -32,15 +32,12 @@ function(add_unit_test_target)
     set(PARSED_ARGS_LIBRARY_TO_LINK "common")
   endif()
   
-  # Create the test executable
   add_executable(${PARSED_ARGS_TARGET_NAME})
-  
-  # Add source files
+
   target_sources(${PARSED_ARGS_TARGET_NAME} PRIVATE
     ${PARSED_ARGS_SOURCE_FILES}
   )
-  
-  # Link libraries
+
   target_link_libraries(${PARSED_ARGS_TARGET_NAME} 
     PRIVATE 
     ${PARSED_ARGS_LIBRARY_TO_LINK}
@@ -63,7 +60,7 @@ function(add_unit_test_target)
   if(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
     set(COVERAGE_SUPPORTED ON)
 
-    # Add coverage flags (Cleaned up: --coverage handles compiler & linker instrumentation)
+    # --coverage instruments at both compile and link time; -O0 keeps the line counts exact
     target_compile_options(${PARSED_ARGS_TARGET_NAME} PRIVATE
       --coverage
       -O0
@@ -75,7 +72,6 @@ function(add_unit_test_target)
     )
   endif()
   
-  # Locate gcovr
   find_program(GCOVR_EXECUTABLE gcovr)
   
   if(COVERAGE_SUPPORTED AND GCOVR_EXECUTABLE)
@@ -97,7 +93,7 @@ endif()\n"
       COMMAND ${CMAKE_COMMAND} -E echo "Generating ${PARSED_ARGS_TARGET_NAME} coverage reports..."
       COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/${PARSED_ARGS_COVERAGE_DIR}
       
-      # HTML Report (Fixed: removed invalid --condition flag)
+      # HTML report
       COMMAND ${GCOVR_EXECUTABLE} --html --html-details 
               -o ${CMAKE_BINARY_DIR}/${PARSED_ARGS_COVERAGE_DIR}/coverage_report.html
               --root ${CMAKE_SOURCE_DIR}
@@ -108,14 +104,14 @@ endif()\n"
               --html-theme green
               --print-summary
               
-      # XML Report (Fixed: removed invalid --condition flag)
+      # XML report
       COMMAND ${GCOVR_EXECUTABLE} --xml 
               -o ${CMAKE_BINARY_DIR}/${PARSED_ARGS_COVERAGE_DIR}/coverage_report.xml
               --root ${CMAKE_SOURCE_DIR}
               --filter "${PARSED_ARGS_LIBRARY_FILTER}/"
               --exclude "out/"
               
-      # TXT Report (Fixed: replaced --condition with --txt-metric condition)
+      # Text report, with branch and decision coverage
       COMMAND ${GCOVR_EXECUTABLE} --txt 
               -o ${CMAKE_BINARY_DIR}/${PARSED_ARGS_COVERAGE_DIR}/coverage_report.txt
               --root ${CMAKE_SOURCE_DIR}
@@ -130,7 +126,7 @@ endif()\n"
       COMMENT "Generating coverage reports for ${PARSED_ARGS_TARGET_NAME}"
     )
     
-    # Coverage clean target (Fixed: portable CMake removal commands)
+    # Removes the reports and every .gcda counter file under the build tree
     add_custom_target(${COVERAGE_CLEAN_TARGET}
       COMMAND ${CMAKE_COMMAND} -E echo "Cleaning ${PARSED_ARGS_TARGET_NAME} coverage data..."
       COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_BINARY_DIR}/${PARSED_ARGS_COVERAGE_DIR}
